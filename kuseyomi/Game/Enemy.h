@@ -77,6 +77,12 @@ public:
 	void FaceTo(float targetX);				// targetX の方を向く（撃つ方向に体を向けるため）
 	bool HasFiredThisAttack() const { return hasFired_; }	// 今の攻撃アニメで、もう撃ったか
 
+	// ---- 撃ち方の種類（子クラスで上書きする） ----
+	// 全方向に何発撃つか。0 なら「狙う場所へ1発」（ふつうの敵）、8 なら8方向に1発ずつ（設置型）
+	virtual int GetRadialNum() const { return 0; }
+	// 動かない敵か（設置型）。同じ場所に何体も重ならないように、同時に出す数を決めるのに使う
+	virtual bool IsStationary() const { return false; }
+
 	// ---- 予告（構えた瞬間に狙う場所を決めて、撃つまで見せる） ----
 	// 予告の見せ方。何も覚えない敵は None のまま。学習する敵は子クラスで上書きする
 	virtual AimStyle GetAimStyle() const { return AimStyle::None; }

@@ -11,11 +11,12 @@
 #include "../Game/Collision.h"
 #include "../Game/WaveData.h"
 #include "../Game.h"
+#include "../Random.h"
 
 namespace
 {
 	constexpr int kPlayerShotMax = 40;		// プレイヤーの弾の最大数（連射で画面に約32発出るので余裕をもって40）
-	constexpr int kEnemyShotMax = 20;		// 敵の弾の最大数
+	constexpr int kEnemyShotMax = 40;		// 敵の弾の最大数（設置型が1回に8発撃つので、20 から増やした）
 	constexpr int kPlayerShotDamage = 1;	// プレイヤーの弾が敵に当たったときのダメージ
 
 	constexpr float kShotSpeed = 8.0f;		// プレイヤーの弾の速さ
@@ -28,12 +29,12 @@ namespace
 	// 敵は2秒に1体出る → 30秒で最大15体なので、倒す数は15より少なくしてある
 	constexpr WaveData kWaveTable[kWaveMax] =
 	{
-		// 倒す数, 同時の最大数, 狙撃の確率(%), 回避の確率(%)（狙撃 ＋ 回避 は 100 以下。残りが普通の敵）
-		{  5, 3,  0,  0 },	// WAVE 1：練習（普通の敵だけ）
-		{  8, 4, 25,  0 },	// WAVE 2：狙撃の紹介（4体に1体くらい）
-		{ 10, 5, 35, 20 },	// WAVE 3：回避学習型の紹介（よけ方の記録が WAVE 1・2 でたまってから出す）
-		{ 12, 6, 40, 30 },	// WAVE 4：圧力（同時の数を増やす）
-		{ 13, 7, 45, 35 },	// WAVE 5：最終（普通の敵は 20%）
+		// 倒す数, 同時の最大数, 狙撃(%), 回避(%), 設置(%)（3つ足して 100 以下。残りが普通の敵）
+		{  5, 3,  0,  0,  0 },	// WAVE 1：練習（普通の敵だけ）
+		{  8, 4, 25,  0,  0 },	// WAVE 2：狙撃の紹介（4体に1体くらい）
+		{ 10, 5, 35, 20,  0 },	// WAVE 3：回避学習型の紹介（よけ方の記録が WAVE 1・2 でたまってから出す）
+		{ 12, 6, 35, 25, 15 },	// WAVE 4：設置型の紹介（よくいるマスに居座る。同時に1体まで）
+		{ 13, 7, 40, 30, 15 },	// WAVE 5：最終（普通の敵は 15%）
 	};
 	constexpr int kWaveTimeFrame = 1800;	// 1ウェーブで敵が出てくる時間（30秒 × 60fps）
 	constexpr int kWaveBannerFrame = 120;	// 「WAVE　〇/〇」を表示する時間（2秒 × 60fps）
@@ -484,6 +485,20 @@ void GameScene::ShootFrom(const Enemy& enemy, const AimInfo& info)
 	float centerX = enemy.GetX() + enemy.GetSize() / 2.0f;
 	float centerY = enemy.GetY() + enemy.GetSize() / 2.0f;
 
+	// 全方向に撃つ敵（設置型）：まわりに同じ間隔で1発ずつ撃つ
+	int radialNum = enemy.GetRadialNum();
+	if (radialNum > 0)
+	{
+		float step = DX_PI_F * 2.0f / radialNum;	// 1発ごとの角度の間（8発なら 45度）
+		// 毎回同じ向きだと「弾が来ないすき間」が決まってしまうので、スタートの角度をランダムにずらす
+		float start = Random::Float(0.0f, step);
+		for (int i = 0; i < radialNum; i++)
+		{
+			enemyShots_.FireAngle(centerX, centerY, start + step * i, kEnemyShotSpeed, GetColor(255, 255, 255));
+		}
+		return;
+	}
+
 	// 狙う場所（真ん中）
 	// 予告で覚えた場所があればそこへ（予告と違う場所に撃つと、読み合いにならないため）
 	// なければ、敵に「どこ狙う？」と今聞く（普通の敵は、撃つ瞬間の自機を狙う）
@@ -694,6 +709,9 @@ GameScene::GameScene(SceneController& ctrl) :
 	prevRecordX_ = player_.GetX();	// 最初の位置（Init で決まった位置）を覚えておく
 	prevRecordY_ = player_.GetY();
 	background_.Init();
+
+	// 設置型を「よくいるマス」に出せるように、場所の学習を敵の管理役に見せる
+	enemyManager_.SetLearnMap(&learnMap_);
 
 	// WAVE 1 のデータを敵の管理役に渡す（表の 0 番 = WAVE 1）
 	enemyManager_.SetWaveData(kWaveTable[0]);
