@@ -10,7 +10,7 @@ bool LearnMap::PickTargetPos(float& outX, float& outY) const
 	{
 		for (int col = 0; col < kCols; col++)
 		{
-			total += count_[row][col];
+			total += count_[row][col]*count_[row][col];	// 回数が多いマスほど選ばれやすくするため、2乗して重みをつける
 		}
 	}	
 	if (total <= 0.0f) return false;	// まだ何も記録されていない（合計が0）なら答えられない
@@ -21,7 +21,7 @@ bool LearnMap::PickTargetPos(float& outX, float& outY) const
 	{
 		for (int col = 0; col < kCols; col++)
 		{
-			r -= count_[row][col];	// 乱数を減らしていく
+			r -= count_[row][col]*count_[row][col];	// 乱数を減らしていく
 			if (r < 0.0f)	// 0 より小さくなったら、そのマスが当たり（回数0のマスは r が変わらないので、絶対に当たらない）
 			{
 				// 「何マス目か」を座標に戻す（Record の逆の計算）
@@ -117,8 +117,19 @@ void LearnMap::DrawDebug() const
 			DrawBox(x, y, x + kCellSize, y + kCellSize, GetColor(255, 140, 0), true);
 			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);		// 必ず元に戻す！
 
-			// マスの枠
-			DrawBox(x, y, x + kCellSize, y + kCellSize, GetColor(60, 60, 60), false);
+			// マスの枠（背景の紺色に合わせて、少し明るい青みの色。目立ちすぎないように暗め）
+			DrawBox(x, y, x + kCellSize, y + kCellSize, GetColor(40, 50, 80), false);
+		}
+	}
+}
+
+void LearnMap::WaveEndDecay()
+{
+	for (int row = 0; row < kRows; row++)
+	{
+		for (int col = 0; col < kCols; col++)
+		{
+			count_[row][col] *= kWaveEndRate;	// ウェーブが終わったときに、記録をまとめて薄くする
 		}
 	}
 }

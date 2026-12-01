@@ -1,6 +1,18 @@
 ﻿#pragma once
+#include <string>
+#include <vector>
 
 class LearnMap;
+
+// 敵のアニメーションの種類（自機の AnimType と名前がかぶらないように EnemyAnim にしている）
+enum class EnemyAnim
+{
+	Move,	// 移動中（ずっとくり返す）
+	Attack,	// 撃ったとき（1回だけ流して Move に戻る）
+	Hit,	// 弾が当たったとき（1回だけ流して Move に戻る）
+	Die,	// やられたとき（やられ中のタイマーに合わせて流す）
+	Num,	// 種類の数（配列の大きさに使う）
+};
 
 struct AimInfo
 {
@@ -21,7 +33,7 @@ public:
 	// x, y  : 出現する位置（左上）
 	// size  : 大きさ(px)
 	// hp    : 体力
-	// color : 描くときの色（画像が入るまでの仮）
+	// color : 画像が読み込めなかったときに、代わりに四角を描く色
 	Enemy(float x, float y, int size, int hp, unsigned int color, float speed);
 
 	// 親クラスのデストラクタは virtual にしておく
@@ -35,8 +47,10 @@ public:
 	virtual void GetAimPos(const AimInfo& info, float& outX, float& outY)const = 0;
 
 	void UpdateDying();	// やられたときのアニメーション用の Update
+	void UpdateAnim();	// アニメーションのコマを進める（やられ中も含めて毎フレーム呼ぶ）
 
-	// 描画。親が「四角を描く」という基本の描き方を持っておく
+	// 描画。親が「今のアニメのコマを描く」という基本の描き方を持っておく
+	// 画像がないときは、代わりに color_ の四角を描く
 	// 子クラスで違う描き方をしたいときだけ、上書き（override）すればいい
 	virtual void Draw() const;
 
@@ -44,9 +58,12 @@ public:
 	void OnHit(int damage);
 
 	// ---- 射撃タイマー（敵1体ずつが持つ。全員が同時に撃たないように） ----
-	void TickShotTimer();					// 毎フレーム呼ぶ。タイマーを1減らす
-	bool IsReadyToShoot() const;			// タイマーが0になっていたら「撃てる」
+	// 流れ：タイマーが0になる → 攻撃アニメを始める（構え） → 発射のコマで「撃てる」になる → 撃つ
+	void TickShotTimer();					// 毎フレーム呼ぶ。タイマーを1減らし、0になったら攻撃アニメを始める
+	bool IsReadyToShoot() const;			// 攻撃アニメが発射のコマまで来ていたら「撃てる」（攻撃の絵がない敵は、タイマーが0なら撃てる）
 	void ResetShotTimer(int frame);			// 撃ったあとに呼ぶ。次に撃てるまでのフレーム数をセット
+	bool IsAttacking() const { return anim_ == EnemyAnim::Attack; }	// 攻撃アニメ中か
+	void FaceTo(float targetX);				// targetX の方を向く（撃つ方向に体を向けるため）
 
 	bool IsDead() const { return isDead_; }	// やられたか
 	bool IsDying() const { return isDying_; }	// やられたときのアニメーション中かどうか
@@ -70,6 +87,24 @@ protected:
 
 	float speed_;			// 移動速度（px/フレーム）
 
+	// ---- アニメーション ----
+	// 種類ごとのコマのハンドル（EnemyAnim の数だけ箱がある。空なら「その画像はない」）
+	std::vector<int> animHandles_[static_cast<int>(EnemyAnim::Num)];
+	EnemyAnim anim_;		// 今流しているアニメ
+	int animTimer_;			// 今のアニメが始まってからのフレーム数
+	bool isLeft_;			// 左向きか（左に動いたら true。画像を左右反転して描く）
+	int fireFrame_;			// 攻撃アニメの何コマ目で弾を出すか（子クラスで決める。例：腕を振り下ろすコマ）
+	bool hasFired_;			// 今の攻撃アニメで、もう撃ったか（1回の攻撃で2発出ないように）
+
 	// 目的の位置に向かってspeed_
 	bool MoveTo(float targetX, float targetY);	// targetX, targetY まで speed_ の速さで動く。到達したら true を返す
+
+	// 横一列に並んだ画像（1コマ 48×48）を読み込んで、type のアニメとして登録する
+	// 子クラスのコンストラクタで呼ぶ（例：LoadAnim(EnemyAnim::Move, L"date/Enemy/Walker/walker_run.png", 6)）
+	void LoadAnim(EnemyAnim type, const std::wstring& path, int frameNum);
+
+private:
+	void PlayAnim(EnemyAnim type);	// アニメを切り替えて、最初のコマから流す
+	bool HasAnim(EnemyAnim type) const;	// そのアニメの画像があるか
+	int GetAnimHandle() const;		// 今描くコマのハンドル（-1 なら画像なし）
 };

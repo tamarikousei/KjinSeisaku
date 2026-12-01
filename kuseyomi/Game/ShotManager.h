@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include <string>
 #include <vector>
 #include "Shot.h"
 
@@ -21,6 +22,11 @@ public:
 	void Update();	// 全部の弾を動かす
 	void Draw();	// 全部の弾を描く
 
+	// 弾の絵を決める（Init のあとに1回呼ぶ。呼ばなければ四角のまま）
+	// path        : 絵のパス
+	// angleOffset : 絵の向きのずれ（絵が右向きなら 0、上向きなら π/2）
+	void SetImage(const std::wstring& path, double angleOffset);
+
 	// 角度を指定して1発撃つ
 	// centerX, centerY : 弾の真ん中を出したい位置
 	// 空いている弾がなくて撃てなかったときは false を返す
@@ -38,4 +44,6 @@ private:
 	Shot* FindFreeShot();	// 使っていない弾を1つ探す（なければ nullptr）
 
 	Shots_t shots_;	// 弾の入れ物（最初に maxNum 個作っておく）
+	int handle_;			// 弾の絵（-1 なら四角を描く）
+	double angleOffset_;	// 絵の向きのずれ
 };

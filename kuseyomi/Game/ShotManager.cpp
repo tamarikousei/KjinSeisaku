@@ -1,8 +1,11 @@
 ﻿#include "ShotManager.h"
+#include "../ImageManager.h"
 
 // shots_(maxNum) … vector を maxNum 個の Shot で作る（Shot のコンストラクタが maxNum 回呼ばれる）
 ShotManager::ShotManager(int maxNum) :
-	shots_(maxNum)
+	shots_(maxNum),
+	handle_(-1),		// SetImage が呼ばれるまでは絵なし（四角）
+	angleOffset_(0.0)
 {
 }
 
@@ -26,8 +29,15 @@ void ShotManager::Draw()
 {
 	for (auto& shot : shots_)
 	{
-		shot.Draw();	// 使っていない弾は Shot::Draw の中ですぐ return する
+		shot.Draw(handle_, angleOffset_);	// 使っていない弾は Shot::Draw の中ですぐ return する
 	}
+}
+
+void ShotManager::SetImage(const std::wstring& path, double angleOffset)
+{
+	// 読み込みは ImageManager にまかせる（失敗したら -1 が返ってきて、四角で描かれる）
+	handle_ = ImageManager::GetInstance().Load(path);
+	angleOffset_ = angleOffset;
 }
 
 bool ShotManager::FireAngle(float centerX, float centerY, float angle, float speed, unsigned int color)

@@ -8,7 +8,9 @@ public:
 	void Init();
 	void End();
 	void Update();
-	void Draw();
+	// handle      : 弾の絵（-1 なら今までどおり四角を描く）
+	// angleOffset : 絵の向きのずれ（絵が右向きなら 0、上向きなら π/2）
+	void Draw(int handle, double angleOffset);
 
 	float GetX() const { return x_; }//X座標を取得する
 	float GetY() const { return y_; }//Y座標を取得する

@@ -8,9 +8,16 @@
 
 
 	EnemySniper::EnemySniper(float x, float y) : 
-	Enemy(x, y, 32, 3, GetColor(255, 0, 0), 2.0f)
+	Enemy(x, y, 43, 3, GetColor(255, 0, 0), 2.0f)	// 大きさ43px（絵を1.5倍→2倍にしたので 32 → 43）
 
 {
+	// 見た目は Slitherer（素材：Alien Takeover）。数字はコマ数（画像の幅 ÷ 48）
+	// Slitherer には被弾の絵がないので、Hit は登録しない（当たっても移動の絵のまま）
+	LoadAnim(EnemyAnim::Move, L"date/Enemy/Slitherer/slitherer_idle_and_move.png", 8);
+	LoadAnim(EnemyAnim::Attack, L"date/Enemy/Slitherer/slitherer_shoot.png", 8);
+	LoadAnim(EnemyAnim::Die, L"date/Enemy/Slitherer/slitherer_die.png", 9);
+	fireFrame_ = 5;	// 攻撃アニメ：2〜4 で赤い光をためて、5 で前に伸びるので、5 で弾を出す
+
 	PickTarget();
 }
 

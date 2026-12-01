@@ -72,6 +72,9 @@
     <ClCompile Include="Game\EnemyManager.cpp">
       <Filter>Game</Filter>
     </ClCompile>
+    <ClCompile Include="Game\Background.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
     <ClCompile Include="Game\LearnMap.cpp">
       <Filter>Game</Filter>
     </ClCompile>
@@ -135,6 +138,9 @@
       <Filter>Game</Filter>
     </ClInclude>
     <ClInclude Include="Game\EnemyManager.h">
+      <Filter>Game</Filter>
+    </ClInclude>
+    <ClInclude Include="Game\Background.h">
       <Filter>Game</Filter>
     </ClInclude>
     <ClInclude Include="Game\LearnMap.h">

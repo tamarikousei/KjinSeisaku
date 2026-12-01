@@ -13,7 +13,7 @@ namespace
 	// 出現する範囲（画面の上の方）
 	constexpr float kSpawnTop = 40.0f;		// 一番上
 	constexpr float kSpawnBottom = 240.0f;	// 一番下
-	constexpr int kSpawnMargin = 60;		// 左右の端からこれだけ離す（敵の大きさ50より少し大きく）
+	constexpr int kSpawnMargin = 60;		// 左右の端からこれだけ離す（敵の大きさ43より少し大きく）
 }
 
 EnemyManager::EnemyManager() :
@@ -51,6 +51,7 @@ void EnemyManager::Update()
 			enemy->TickShotTimer();
 			enemy->Update();	// 中身が狙撃型なら、狙撃型の Update が動く（virtual）
 		}
+		enemy->UpdateAnim();	// アニメのコマを進める（やられ中も進める）
 	}
 
 	// ③ やられた敵をリストから消す

@@ -2,19 +2,51 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"type": "dxlib",
-			"config": "debug",
+			"type": "process",
 			"label": "DxLib: Debug ビルド",
+			"command": "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\MSBuild\\Current\\Bin\\MSBuild.exe",
+			"args": [
+				"${workspaceFolder}\\DxLibTemplate4.vcxproj",
+				"-p:Configuration=Debug",
+				"-p:Platform=x64",
+				"-nologo",
+				"-v:minimal",
+				"-m"
+			],
+			"options": { "cwd": "${workspaceFolder}" },
 			"group": {
 				"kind": "build",
 				"isDefault": true
 			},
+			"problemMatcher": "$msCompile"
+		},
+		{
+			"type": "process",
+			"label": "DxLib: Release ビルド",
+			"command": "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\MSBuild\\Current\\Bin\\MSBuild.exe",
+			"args": [
+				"${workspaceFolder}\\DxLibTemplate4.vcxproj",
+				"-p:Configuration=Release",
+				"-p:Platform=x64",
+				"-nologo",
+				"-v:minimal",
+				"-m"
+			],
+			"options": { "cwd": "${workspaceFolder}" },
+			"group": "build",
+			"problemMatcher": "$msCompile"
+		},
+		{
+			"type": "dxlib",
+			"config": "debug",
+			"label": "DxLib: Debug ビルド（拡張機能）",
+			"group": "build",
 			"problemMatcher": []
 		},
 		{
 			"type": "dxlib",
 			"config": "release",
-			"label": "DxLib: Release ビルド",
+			"label": "DxLib: Release ビルド（拡張機能）",
 			"group": "build",
 			"problemMatcher": []
 		}

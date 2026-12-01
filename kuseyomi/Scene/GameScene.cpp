@@ -52,10 +52,12 @@ namespace
 #endif
 	constexpr bool kDebugInvincible = kIsDebugBuild;	// デバッグ用：無敵モード（※今はまだどこからも使われていない）
 
-	constexpr int kPlayerShotInterval = 5;	// プレイヤーが次に撃てるまでのフレーム数（5 で 1秒に12発）
+	// プレイヤーが次に撃てるまでのフレーム数（8 で 1秒に7.5発）
+	// 前は 5（1秒に12発）で速すぎたので遅くした。12発を撃ち切るのに 約1.6秒
+	constexpr int kPlayerShotInterval = 8;
 
 	// ---- 弾数と自動リロード（連打だけで勝てないようにする） ----
-	constexpr int kAmmoMax = 12;			// 1回のリロードで撃てる弾の数（連射なら1秒で撃ち切る）
+	constexpr int kAmmoMax = 12;			// 1回のリロードで撃てる弾の数（連射なら約1.6秒で撃ち切る）
 	constexpr int kReloadFrame = 90;		// 撃ち切ってから、また撃てるまでのフレーム数（1.5秒 × 60fps）
 
 	// 弾数の表示（HPバーのすぐ下）
@@ -104,6 +106,7 @@ void GameScene::FadeInUpdate(Input&)
 void GameScene::NormalUpdate(Input& input)
 {
 	playFrame_++;
+	background_.Update();	// 星をゆっくり流す
 	player_.Update(input);	// 移動・照準に入力を使うので渡す
 
 	// デバッグ表示用に、入力の様子を覚えておく（Draw には input が渡ってこないため）
@@ -151,6 +154,7 @@ void GameScene::NormalUpdate(Input& input)
 			// 表は 0 番から始まるので、WAVE 2 なら kWaveTable[1] を渡す（wave_ - 1）
 			enemyManager_.SetWaveData(kWaveTable[wave_ - 1]);
 			enemyManager_.SetSpawnEnabled(true);	// また敵を出す
+			learnMap_.WaveEndDecay();	// ウェーブが終わったときに、記録をまとめて薄くする
 		}
 	}
 
@@ -220,9 +224,9 @@ void GameScene::PlayerShoot(Input& input)
 	if (shotCooldown_ > 0) return;				// まだ待ち中なら撃たない
 	if (!input.IsPressed("shot")) return;		// 押している間ずっと撃てる（押しっぱなしで連射）
 
-	// プレイヤーの真ん中から撃つ（弾の大きさのずらしは ShotManager がやってくれる）
-	float centerX = player_.GetX() + player_.GetSize() / 2.0f;
-	float centerY = player_.GetY() + player_.GetSize() / 2.0f;
+	// 銃口から撃つ（弾の大きさのずらしは ShotManager がやってくれる）
+	float centerX, centerY;
+	player_.GetMuzzlePos(centerX, centerY);
 
 	// 撃てたときだけ、次に撃てるまで待たせる（弾が全部使用中なら次のフレームでまた試す）
 	if (playerShots_.FireAngle(centerX, centerY, player_.GetAngle(), kShotSpeed, GetColor(255, 255, 0)))
@@ -333,9 +337,17 @@ void GameScene::DrawAmmo()
 
 void GameScene::EnemyShoot()
 {
-	// 全部の敵を見て、撃てる敵（射撃タイマーが0の敵）にだけ撃たせる
+	float playerCenterX = player_.GetX() + player_.GetSize() / 2.0f;
+
+	// 全部の敵を見て、撃てる敵（攻撃アニメが発射のコマまで来た敵）にだけ撃たせる
 	for (auto& enemy : enemyManager_.GetEnemies())
 	{
+		// 構えている間（攻撃アニメ中）は、プレイヤーの方を向かせる
+		if (enemy->IsAttacking() && !enemy->IsDying())
+		{
+			enemy->FaceTo(playerCenterX);
+		}
+
 		if (!enemy->IsReadyToShoot()) continue;
 
 		ShootFrom(*enemy);
@@ -360,7 +372,8 @@ void GameScene::ShootFrom(const Enemy& enemy)
 	enemy.GetAimPos(info, aimX, aimY);
 
 	// 真ん中どうしを渡せば、弾の大きさのずらしは ShotManager がやってくれる
-	enemyShots_.FireTo(centerX, centerY, aimX, aimY, kEnemyShotSpeed, GetColor(255, 0, 255));
+	// 色は白＝「絵の色をそのまま使う」（敵の弾の絵はもともと赤いので、色を掛けない）
+	enemyShots_.FireTo(centerX, centerY, aimX, aimY, kEnemyShotSpeed, GetColor(255, 255, 255));
 }
 
 void GameScene::CheckHit()
@@ -382,7 +395,10 @@ void GameScene::CheckHit()
 
 void GameScene::NormalDraw()
 {
-	// 学習データ（ヒートマップ）は背景として一番最初に描く
+	// 背景（紺色 ＋ 星空 ＋ 惑星）。一番最初に描く
+	background_.Draw();
+
+	// 学習データ（ヒートマップとマス目）は、背景のすぐ上に描く
 	learnMap_.DrawDebug();
 
 	player_.Draw();
@@ -451,7 +467,14 @@ GameScene::GameScene(SceneController& ctrl) :
 	player_.Init();
 	playerShots_.Init();
 	enemyShots_.Init();
+
+	// 弾の絵（素材：Alien Takeover）
+	// 自機の弾は上向きの絵なので、π/2（90度）回して「飛ぶ向き = 絵の上」にそろえる
+	// 敵の弾は右向きの絵なので、ずれは 0
+	playerShots_.SetImage(L"date/Gun/base_bullet.png", DX_PI / 2);
+	enemyShots_.SetImage(L"date/Enemy/Slitherer/slitherer_projectile.png", 0.0);
 	learnMap_.Init();
+	background_.Init();
 
 	// WAVE 1 のデータを敵の管理役に渡す（表の 0 番 = WAVE 1）
 	enemyManager_.SetWaveData(kWaveTable[0]);

@@ -4,6 +4,7 @@
 #include "../Game/ShotManager.h"
 #include "../Game/EnemyManager.h"
 #include "../Game/LearnMap.h"
+#include "../Game/Background.h"
 #include "../Vec2.h"
 
 class Enemy;
@@ -17,6 +18,7 @@ private:
 	EnemyManager enemyManager_;			// 敵の出現と管理（何体でも出せる）
 	ShotManager enemyShots_;			// 敵の弾（最大数は GameScene.cpp の kEnemyShotMax）
 	LearnMap learnMap_;					// 学習データ（マスごとの滞在回数）
+	Background background_;				// 背景（紺色 ＋ 星空 ＋ 惑星）
 
 	int shotCooldown_;	// プレイヤーが次に打てるまでの残りのフレーム数
 	int ammo_;			// 残りの弾数（0 になったら自動でリロード）
