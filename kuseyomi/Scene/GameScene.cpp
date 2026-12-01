@@ -8,6 +8,7 @@
 #include "ResultScene.h"
 #include "../Game/Enemy.h"
 #include "../Game/Collision.h"
+#include "../Game/WaveData.h"
 #include "../Game.h"
 
 namespace
@@ -22,6 +23,17 @@ namespace
 	constexpr float kEnemyShotSpeed = 5.0f;	// 敵の弾の速さ
 
 	constexpr int kWaveMax = 5;				// このウェーブ数を数え終えたらクリア
+	// 1ウェーブ分の中身の表（上から順に WAVE 1 → 5）
+	// 敵は2秒に1体出る → 30秒で最大15体なので、倒す数は15より少なくしてある
+	constexpr WaveData kWaveTable[kWaveMax] =
+	{
+		// 倒す数, 同時の最大数, 狙撃の確率(%)
+		{  5, 3,  0 },	// WAVE 1：練習（普通の敵だけ）
+		{  8, 4, 25 },	// WAVE 2：狙撃の紹介（4体に1体くらい）
+		{ 10, 5, 50 },	// WAVE 3：本番（同時の数が今のゲームと同じ5体）
+		{ 12, 6, 60 },	// WAVE 4：圧力（同時の数を増やす）
+		{ 13, 7, 75 },	// WAVE 5：最終（狙撃の確率は今のゲームと同じ75%）
+	};
 	constexpr int kWaveTimeFrame = 1800;	// 1ウェーブで敵が出てくる時間（30秒 × 60fps）
 	constexpr int kWaveBannerFrame = 120;	// 「WAVE　〇/〇」を表示する時間（2秒 × 60fps）
 	constexpr int kEnemyShotDamage = 10;		// 敵の弾が当たったときのダメージ
@@ -112,14 +124,20 @@ void GameScene::NormalUpdate(Input& input)
 	// ---- ウェーブの流れ ----
 	waveFrame_++;	// 今のウェーブの経過時間を1フレーム進める
 
-	// 時間が来たら、もう敵を出さない
-	if (waveFrame_ >= kWaveTimeFrame)
+	// このウェーブで倒した数 = 今の合計 − ウェーブが始まったときの合計（例：9 − 5 = 4体）
+	int waveKill = enemyManager_.GetKillCount() - waveStartKill_;
+	bool isTimeUp = (waveFrame_ >= kWaveTimeFrame);						// 30秒たった
+	bool isKillDone = (waveKill >= kWaveTable[wave_ - 1].killCount);	// 倒す数に届いた（表は 0 番からなので wave_ - 1）
+	bool isSpawnStop = isTimeUp || isKillDone;							// どちらか片方でも満たせば出現を止める
+
+	// 時間が来たか、倒す数に届いたら、もう敵を出さない
+	if (isSpawnStop)
 	{
 		enemyManager_.SetSpawnEnabled(false);
 	}
 
-	// 時間が来ていて、しかも敵が全部いなくなったら → ウェーブ終了
-	if (waveFrame_ >= kWaveTimeFrame && enemyManager_.GetEnemyCount() == 0)
+	// 出現が止まっていて、しかも敵が全部いなくなったら → ウェーブ終了
+	if (isSpawnStop && enemyManager_.GetEnemyCount() == 0)
 	{
 		if (wave_ >= kWaveMax)
 		{
@@ -129,6 +147,9 @@ void GameScene::NormalUpdate(Input& input)
 		{
 			wave_++;								// 次のウェーブへ
 			waveFrame_ = 0;							// 時間をリセット
+			waveStartKill_ = enemyManager_.GetKillCount();	// 今の合計を覚える（次のウェーブはここから数える）
+			// 表は 0 番から始まるので、WAVE 2 なら kWaveTable[1] を渡す（wave_ - 1）
+			enemyManager_.SetWaveData(kWaveTable[wave_ - 1]);
 			enemyManager_.SetSpawnEnabled(true);	// また敵を出す
 		}
 	}
@@ -282,8 +303,10 @@ void GameScene::DrawDebugInfo()
 	y += kDebugLineH;
 
 	// ⑩ 敵の数と倒した数
-	DrawFormatString(x, y, white, L"ENEMY    : %d  KILL %d",
-		enemyManager_.GetEnemyCount(), enemyManager_.GetKillCount());
+	// 「WAVE 3/10」= このウェーブで倒した数 / 倒す数（表の値）
+	DrawFormatString(x, y, white, L"ENEMY    : %d  KILL %d  WAVE %d/%d",
+		enemyManager_.GetEnemyCount(), enemyManager_.GetKillCount(),
+		enemyManager_.GetKillCount() - waveStartKill_, kWaveTable[wave_ - 1].killCount);
 }
 
 void GameScene::DrawAmmo()
@@ -417,6 +440,7 @@ GameScene::GameScene(SceneController& ctrl) :
 	stateFrame_(kFadeInterval),
 	wave_(1),						// 最初は1ウェーブ目から（表示「WAVE 1/○」にそのまま使える）
 	waveFrame_(0),					// まだ時間はたっていない（0 から増えていく）
+	waveStartKill_(0),				// 最初はまだ1体も倒していない
 	isGameOver_(false),
 	isClear_(false),
 	// 最初の状態は「フェードイン」
@@ -428,6 +452,9 @@ GameScene::GameScene(SceneController& ctrl) :
 	playerShots_.Init();
 	enemyShots_.Init();
 	learnMap_.Init();
+
+	// WAVE 1 のデータを敵の管理役に渡す（表の 0 番 = WAVE 1）
+	enemyManager_.SetWaveData(kWaveTable[0]);
 }
 
 GameScene::~GameScene()

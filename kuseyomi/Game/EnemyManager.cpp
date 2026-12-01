@@ -9,7 +9,6 @@ namespace
 {
 	constexpr int kFirstSpawnFrame = 30;	// ゲーム開始から最初の敵が出るまで（0.5秒）
 	constexpr int kSpawnInterval = 120;		// 敵が出てくる間隔（2秒）
-	constexpr int kMaxEnemies = 5;			// 同時に出ていられる敵の最大数
 
 	// 出現する範囲（画面の上の方）
 	constexpr float kSpawnTop = 40.0f;		// 一番上
@@ -20,7 +19,8 @@ namespace
 EnemyManager::EnemyManager() :
 	spawnTimer_(kFirstSpawnFrame),
 	killCount_(0),
-	isSpawnEnabled_(true)	// 最初は「出す」
+	isSpawnEnabled_(true),	// 最初は「出す」
+	waveData_{ 5, 3, 0 }	// SetWaveData が呼ばれるまでの仮の値（WAVE 1 と同じ：倒す数5・最大3体・狙撃0%）
 {
 }
 
@@ -30,7 +30,8 @@ void EnemyManager::Update()
 	if (--spawnTimer_ <= 0)
 	{
 		// 出現が止められているとき・多すぎるときは出さない（size() はリストに入っている数）
-		if (isSpawnEnabled_ && static_cast<int>(enemies_.size()) < kMaxEnemies)
+		// 最大数は固定ではなく、今のウェーブのデータ（waveData_）から読む
+		if (isSpawnEnabled_ && static_cast<int>(enemies_.size()) < waveData_.maxEnemies)
 		{
 			Spawn();
 		}
@@ -91,6 +92,11 @@ int EnemyManager::GetEnemyCount() const
 	return static_cast<int>(enemies_.size());
 }
 
+void EnemyManager::SetWaveData(const WaveData& data)
+{
+	waveData_ = data;	// 受け取ったデータをコピーして覚える（Update と Spawn が毎フレーム使う）
+}
+
 void EnemyManager::Spawn()
 {
 	// 画面の上の方の、ランダムな位置に出す
@@ -99,15 +105,17 @@ void EnemyManager::Spawn()
 	float y = Random::Float(kSpawnTop, kSpawnBottom);
 
 
-	int type = Random::Int(0,3);
+	// 0〜99 のどれか1つを引く（100通り）
+	int roll = Random::Int(0, 99);
 
-	if (type == 0)
+	// 引いた数が sniperRate より小さければ狙撃型（sniperRate が 25 なら 0〜24 の25通り = 25%）
+	if (roll < waveData_.sniperRate)
 	{
-		enemies_.push_back(std::make_shared<EnemyNormal>(x,y));
+		enemies_.push_back(std::make_shared<EnemySniper>(x, y));
 	}
 	else
 	{
-		enemies_.push_back(std::make_shared<EnemySniper>(x, y));
+		enemies_.push_back(std::make_shared<EnemyNormal>(x, y));
 	}
 
 }

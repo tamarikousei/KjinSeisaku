@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <list>
 #include <memory>
+#include "WaveData.h"	// WaveData を使うため（同じ Game フォルダの中）
 
 class Enemy;
 
@@ -24,6 +25,7 @@ public:
 
 	void SetSpawnEnabled(bool enabled);	// 敵を出すか出さないかを切り替える（true＝出す）
 	int GetEnemyCount() const;			// 今いる敵の数（やられ中の敵もふくむ）
+	void SetWaveData(const WaveData& data);	// 今のウェーブのデータを受け取る（ウェーブが始まるときに呼ぶ）
 
 private:
 	void Spawn();	// 敵を1体出す
@@ -32,4 +34,5 @@ private:
 	int spawnTimer_;	// 次の出現までのフレーム数
 	int killCount_;		// 倒した数
 	bool isSpawnEnabled_;	// 敵を出してもいいか（false なら Spawn しない）
+	WaveData waveData_;		// 今のウェーブのデータ（最大数・狙撃の確率・倒す数）
 };

@@ -30,6 +30,7 @@ private:
 	int stateFrame_;	// フェードや待ち時間に使うカウンタ
 	int wave_;			// 今何ウェーブ目か
 	int waveFrame_;		// 今のウェーブが始まってからのフレーム数
+	int waveStartKill_;	// ウェーブが始まったときの「倒した数の合計」（引き算に使う）
 	bool isGameOver_;	// プレイヤーがやられたか
 	bool isClear_;		// 決まった数の敵を倒したか
 
