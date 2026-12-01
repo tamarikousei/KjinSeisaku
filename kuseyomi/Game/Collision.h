@@ -23,5 +23,6 @@ public:
 
 	// 敵の弾 → プレイヤー
 	// 当たった弾は消して、プレイヤーに damage だけダメージを与える
-	static void CheckShotsToPlayer(ShotManager& shots, Player& player, int damage);
+	// ダッシュ中に弾がすり抜けたら true を返す（見切りの判定に使う）
+	static bool CheckShotsToPlayer(ShotManager& shots, Player& player, int damage);
 };

@@ -16,6 +16,14 @@ enum class EnemyAnim
 	Num,	// 種類の数（配列の大きさに使う）
 };
 
+// 予告（構えた瞬間に「ここを狙っている」を見せる）の見せ方
+enum class AimStyle
+{
+	None,	// 予告なし（何も覚えない敵。撃つ瞬間の自機を狙う）
+	Cell,	// マスを読む（狙撃型）：狙うマスを光らせて、照準を出す
+	Lead,	// よけ方を読む（回避学習型）：自機から「よけた先」への矢印と、照準を出す
+};
+
 struct AimInfo
 {
 		float playerX_;		// 真ん中
@@ -67,6 +75,19 @@ public:
 	void ResetShotTimer(int frame);			// 撃ったあとに呼ぶ。次に撃てるまでのフレーム数をセット
 	bool IsAttacking() const { return anim_ == EnemyAnim::Attack; }	// 攻撃アニメ中か
 	void FaceTo(float targetX);				// targetX の方を向く（撃つ方向に体を向けるため）
+	bool HasFiredThisAttack() const { return hasFired_; }	// 今の攻撃アニメで、もう撃ったか
+
+	// ---- 予告（構えた瞬間に狙う場所を決めて、撃つまで見せる） ----
+	// 予告の見せ方。何も覚えない敵は None のまま。学習する敵は子クラスで上書きする
+	virtual AimStyle GetAimStyle() const { return AimStyle::None; }
+	// 狙う場所を決めて覚える。fromX, fromY は、そのときの自機の真ん中（矢印の根元に使う）
+	void LockAim(float aimX, float aimY, float fromX, float fromY);
+	void ClearAim() { hasAim_ = false; }	// 覚えた場所を忘れる（撃ったあと・構えが中断されたとき）
+	bool HasAim() const { return hasAim_; }	// 狙う場所を覚えているか
+	float GetAimX() const { return aimX_; }	// 狙う場所（真ん中）
+	float GetAimY() const { return aimY_; }
+	float GetAimFromX() const { return aimFromX_; }	// 決めたときの自機の真ん中
+	float GetAimFromY() const { return aimFromY_; }
 
 	bool IsDead() const { return isDead_; }	// やられたか
 	bool IsDying() const { return isDying_; }	// やられたときのアニメーション中かどうか
@@ -98,6 +119,13 @@ protected:
 	bool isLeft_;			// 左向きか（左に動いたら true。画像を左右反転して描く）
 	int fireFrame_;			// 攻撃アニメの何コマ目で弾を出すか（子クラスで決める。例：腕を振り下ろすコマ）
 	bool hasFired_;			// 今の攻撃アニメで、もう撃ったか（1回の攻撃で2発出ないように）
+
+	// ---- 予告 ----
+	bool hasAim_;			// 狙う場所を覚えているか
+	float aimX_;			// 狙う場所（真ん中）
+	float aimY_;
+	float aimFromX_;		// 狙う場所を決めたときの自機の真ん中
+	float aimFromY_;
 
 	// 目的の位置に向かってspeed_
 	bool MoveTo(float targetX, float targetY);	// targetX, targetY まで speed_ の速さで動く。到達したら true を返す

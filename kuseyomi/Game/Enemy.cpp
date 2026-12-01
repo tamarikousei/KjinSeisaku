@@ -34,7 +34,12 @@ Enemy::Enemy(float x, float y, int size, int hp, unsigned int color, float speed
 	animTimer_(0),
 	isLeft_(false),
 	fireFrame_(0),
-	hasFired_(false)
+	hasFired_(false),
+	hasAim_(false),
+	aimX_(0.0f),
+	aimY_(0.0f),
+	aimFromX_(0.0f),
+	aimFromY_(0.0f)
 {
 }
 
@@ -74,6 +79,15 @@ void Enemy::ResetShotTimer(int frame)
 {
 	shotTimer_ = frame;
 	hasFired_ = true;	// この攻撃ではもう撃った（アニメの残りのコマを流しても、もう撃たない）
+}
+
+void Enemy::LockAim(float aimX, float aimY, float fromX, float fromY)
+{
+	hasAim_ = true;
+	aimX_ = aimX;
+	aimY_ = aimY;
+	aimFromX_ = fromX;
+	aimFromY_ = fromY;
 }
 
 void Enemy::FaceTo(float targetX)

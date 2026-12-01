@@ -1,4 +1,5 @@
 ﻿#include <DxLib.h>
+#include <cmath>
 #include <memory>
 
 #include "../Input.h"
@@ -40,6 +41,44 @@ namespace
 
 	constexpr int kRecordInterval = 6;		// 学習：記録する間隔（60fps × 0.1秒 = 6フレーム）
 	constexpr float kDodgeNearDist = 150.0f;	// よけ方の学習：敵の弾がこの距離（px）より近いときだけ記録する（弾の速さ 5px なら約0.5秒で届く距離）
+
+	// ---- 見切り（ダッシュで敵の弾をすり抜けたら、敵がスローになる） ----
+	constexpr int kSlowFrame = 60;			// スローが続くフレーム数（1秒）。この間、敵と敵の弾は半分の速さ
+	constexpr int kSlowTintAlpha = 50;		// スロー中に画面にかける青の濃さ（始まった瞬間が一番濃く、だんだん薄くなる）
+	// 見切りの文字は、敵の解析システムの側から見た「予測失敗」にする（世界観「解析される」に合わせる）
+	constexpr const wchar_t* kJustText = L"PREDICTION FAILED";
+	constexpr int kJustTextFrame = 45;		// 見切りの文字を出しておくフレーム数
+	constexpr int kJustTextSize = 24;		// 見切りの文字の大きさ（英語で長いので 32 より小さめ。横幅 約200px）
+
+	// ---- 予告（学習する敵が構えた瞬間に「ここを狙っている」を見せる） ----
+	constexpr float kAimMarkRadius = 14.0f;	// 照準マークの円の半径
+	constexpr float kAimPulseSpeed = 0.3f;	// 照準の点滅の速さ（大きいほど速い）
+	constexpr int kAimLineAlpha = 90;		// 敵から照準への線の濃さ
+	constexpr float kArrowHeadSize = 12.0f;	// 回避学習型の矢印の、先っぽの三角の大きさ
+
+	// 矢印を描く（x1, y1 → x2, y2。先っぽに三角を付ける）
+	void DrawArrow(float x1, float y1, float x2, float y2, unsigned int color)
+	{
+		float dx = x2 - x1;
+		float dy = y2 - y1;
+		float len = sqrtf(dx * dx + dy * dy);
+		if (len < 1.0f) return;	// ほとんど長さがない（＝「止まる」を読まれた）ときは描かない
+
+		// 向き（長さ1）と、それに直角な向き
+		float nx = dx / len;
+		float ny = dy / len;
+		float px = -ny;
+		float py = nx;
+
+		DrawLineAA(x1, y1, x2, y2, color, 3.0f);	// 棒
+		// 先っぽの三角（矢の先から少し戻ったところを、左右に広げる）
+		float baseX = x2 - nx * kArrowHeadSize;
+		float baseY = y2 - ny * kArrowHeadSize;
+		DrawTriangleAA(x2, y2,
+			baseX + px * kArrowHeadSize * 0.6f, baseY + py * kArrowHeadSize * 0.6f,
+			baseX - px * kArrowHeadSize * 0.6f, baseY - py * kArrowHeadSize * 0.6f,
+			color, true);
+	}
 
 	constexpr int kFadeInterval = 30;		// フェードにかけるフレーム数
 	constexpr int kEndWaitFrame = 60;		// 決着してからフェードアウトを始めるまでの待ち時間
@@ -109,6 +148,16 @@ void GameScene::NormalUpdate(Input& input)
 	playFrame_++;
 	background_.Update();	// 星をゆっくり流す
 	player_.Update(input);	// 移動・照準に入力を使うので渡す
+	if (!player_.IsDashing()) isJustDodgeUsed_ = false;	// ダッシュが終わったら、次のダッシュでまた見切りができる
+
+	// ---- 見切りのスロー ----
+	// スロー中は、敵と敵の弾を2フレームに1回だけ動かす（＝半分の速さに見える）。自機はふつうの速さ
+	bool isEnemyFrame = true;	// このフレームで敵を動かすか
+	if (slowFrame_ > 0)
+	{
+		slowFrame_--;
+		isEnemyFrame = (slowFrame_ % 2 == 0);	// 残りが偶数のフレームだけ動かす
+	}
 
 	// デバッグ表示用に、入力の様子を覚えておく（Draw には input が渡ってこないため）
 	debugIsPad_ = input.IsUsingPad();
@@ -119,9 +168,12 @@ void GameScene::NormalUpdate(Input& input)
 	PlayerShoot(input);
 	playerShots_.Update();	// プレイヤーの弾を全部動かす
 
-	enemyManager_.Update();	// 出現・全部の敵の動き・やられた敵の削除
-	EnemyShoot();
-	enemyShots_.Update();	// 敵の弾を全部動かす
+	if (isEnemyFrame)
+	{
+		enemyManager_.Update();	// 出現・全部の敵の動き・やられた敵の削除
+		EnemyShoot();
+		enemyShots_.Update();	// 敵の弾を全部動かす
+	}
 
 	CheckHit();
 
@@ -386,39 +438,65 @@ void GameScene::DrawAmmo()
 void GameScene::EnemyShoot()
 {
 	float playerCenterX = player_.GetX() + player_.GetSize() / 2.0f;
+	float playerCenterY = player_.GetY() + player_.GetSize() / 2.0f;
+
+	// 敵が狙う場所を決めるための情報（自機の真ん中・場所の学習・よけ方の学習）
+	AimInfo info = { playerCenterX, playerCenterY, learnMap_, dodgeMap_ };
 
 	// 全部の敵を見て、撃てる敵（攻撃アニメが発射のコマまで来た敵）にだけ撃たせる
 	for (auto& enemy : enemyManager_.GetEnemies())
 	{
-		// 構えている間（攻撃アニメ中）は、プレイヤーの方を向かせる
-		if (enemy->IsAttacking() && !enemy->IsDying())
+		bool isAiming = enemy->IsAttacking() && !enemy->IsDying();	// 構えている最中か
+
+		// 構えていない（被弾で構えが中断された・やられ中など）なら、覚えた狙いは忘れる
+		if (!isAiming)
 		{
-			enemy->FaceTo(playerCenterX);
+			enemy->ClearAim();
+		}
+
+		// 予告：学習する敵は、構えた瞬間に狙う場所を決めて覚える（撃つまで DrawAimMarks で見せる）
+		// 「まだ覚えていない」かつ「この構えでまだ撃っていない」ときだけ（撃ったあとに決め直さないように）
+		if (isAiming && enemy->GetAimStyle() != AimStyle::None
+			&& !enemy->HasAim() && !enemy->HasFiredThisAttack())
+		{
+			float aimX, aimY;
+			enemy->GetAimPos(info, aimX, aimY);
+			enemy->LockAim(aimX, aimY, playerCenterX, playerCenterY);
+		}
+
+		// 構えている間は、狙う方を向かせる（予告があれば狙う場所、なければ自機）
+		if (isAiming)
+		{
+			enemy->FaceTo(enemy->HasAim() ? enemy->GetAimX() : playerCenterX);
 		}
 
 		if (!enemy->IsReadyToShoot()) continue;
 
-		ShootFrom(*enemy);
+		ShootFrom(*enemy, info);
 		enemy->ResetShotTimer(kEnemyShotInterval);	// 次に撃てるまで待たせる
+		enemy->ClearAim();	// 撃ったので予告を消す
 	}
 }
 
-void GameScene::ShootFrom(const Enemy& enemy)
+void GameScene::ShootFrom(const Enemy& enemy, const AimInfo& info)
 {
 	// 敵の真ん中から撃つ
 	float centerX = enemy.GetX() + enemy.GetSize() / 2.0f;
 	float centerY = enemy.GetY() + enemy.GetSize() / 2.0f;
 
-	AimInfo info = {
-		player_.GetX() + player_.GetSize() / 2.0f,
-		player_.GetY() + player_.GetSize() / 2.0f,
-		learnMap_,
-		dodgeMap_
-	};
-
-	// 敵に「どこ狙う？」と聞く（答えは「狙う場所の真ん中」）
+	// 狙う場所（真ん中）
+	// 予告で覚えた場所があればそこへ（予告と違う場所に撃つと、読み合いにならないため）
+	// なければ、敵に「どこ狙う？」と今聞く（普通の敵は、撃つ瞬間の自機を狙う）
 	float aimX, aimY;
-	enemy.GetAimPos(info, aimX, aimY);
+	if (enemy.HasAim())
+	{
+		aimX = enemy.GetAimX();
+		aimY = enemy.GetAimY();
+	}
+	else
+	{
+		enemy.GetAimPos(info, aimX, aimY);
+	}
 
 	// 真ん中どうしを渡せば、弾の大きさのずらしは ShotManager がやってくれる
 	// 色は白＝「絵の色をそのまま使う」（敵の弾の絵はもともと赤いので、色を掛けない）
@@ -431,7 +509,14 @@ void GameScene::CheckHit()
 	Collision::CheckShotsToEnemies(playerShots_, enemyManager_, kPlayerShotDamage);
 
 	// ---- 当たり判定B：敵の弾 → プレイヤー ----
-	Collision::CheckShotsToPlayer(enemyShots_, player_, kEnemyShotDamage);
+	bool isJustDodge = Collision::CheckShotsToPlayer(enemyShots_, player_, kEnemyShotDamage);
+
+	// 見切り：ダッシュで敵の弾をすり抜けたら、スローを始める（1回のダッシュで1回だけ）
+	if (isJustDodge && !isJustDodgeUsed_)
+	{
+		slowFrame_ = kSlowFrame;
+		isJustDodgeUsed_ = true;
+	}
 
 	// 当たり判定のあとで、プレイヤーがやられていたらゲームオーバー
 	if (!player_.IsExist())
@@ -449,12 +534,15 @@ void GameScene::NormalDraw()
 
 	// 学習データ（ヒートマップとマス目）は、背景のすぐ上に描く
 	learnMap_.DrawDebug();
+	DrawAimMarks();		// 予告（ヒートマップの上、キャラの下）
 
 	player_.Draw();
 	playerShots_.Draw();	// プレイヤーの弾を全部描く
 
 	enemyManager_.Draw();
 	enemyShots_.Draw();		// 敵の弾を全部描く
+
+	DrawSlowEffect();	// 見切りのスロー中の見た目（キャラの上、HP などの表示の下）
 
 
 	DrawBox(10,10,250,26,GetColor(80,80,80),true);
@@ -479,6 +567,81 @@ void GameScene::NormalDraw()
 	if (isClear_)
 	{
 		DrawString(600, 340, L"CLEAR!", GetColor(255, 255, 0));
+	}
+}
+
+void GameScene::DrawAimMarks()
+{
+	// 照準をゆっくり点滅させて目立たせる（sin は -1〜1 なので、0〜1 に直す）
+	float pulse = 0.5f + 0.5f * sinf(playFrame_ * kAimPulseSpeed);
+
+	for (const auto& enemy : enemyManager_.GetEnemies())
+	{
+		if (!enemy->HasAim()) continue;	// 狙う場所を決めていない敵は描かない
+
+		float aimX = enemy->GetAimX();
+		float aimY = enemy->GetAimY();
+		float enemyX = enemy->GetX() + enemy->GetSize() / 2.0f;
+		float enemyY = enemy->GetY() + enemy->GetSize() / 2.0f;
+		AimStyle style = enemy->GetAimStyle();
+
+		// 色：狙撃型（マスを読む）は赤、回避学習型（よけ方を読む）は緑
+		unsigned int color = (style == AimStyle::Cell) ? GetColor(255, 70, 70) : GetColor(80, 255, 140);
+
+		if (style == AimStyle::Cell)
+		{
+			// 狙うマスを光らせる（「よくいる場所を覚えられている」が見える）
+			int left = static_cast<int>(aimX) / LearnMap::kCellSize * LearnMap::kCellSize;	// マスの左上
+			int top = static_cast<int>(aimY) / LearnMap::kCellSize * LearnMap::kCellSize;
+			SetDrawBlendMode(DX_BLENDMODE_ALPHA, 40 + static_cast<int>(50 * pulse));
+			DrawBox(left, top, left + LearnMap::kCellSize, top + LearnMap::kCellSize, color, true);
+			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+			DrawBox(left, top, left + LearnMap::kCellSize, top + LearnMap::kCellSize, color, false);
+		}
+		else if (style == AimStyle::Lead)
+		{
+			// 構えたときの自機から、「よけた先」への矢印（「よける向きを読まれている」が見える）
+			// 「止まる」を読まれたときは長さ0なので、矢印は出ずに自機に照準だけが出る
+			DrawArrow(enemy->GetAimFromX(), enemy->GetAimFromY(), aimX, aimY, color);
+		}
+
+		// 敵から狙う場所への細い線（どの敵が狙っているか）
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, kAimLineAlpha);
+		DrawLineAA(enemyX, enemyY, aimX, aimY, color, 1.0f);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+
+		// 照準マーク（円 ＋ 上下左右の短い線）
+		float r = kAimMarkRadius + 4.0f * pulse;
+		DrawCircleAA(aimX, aimY, r, 24, color, false, 2.0f);
+		DrawLineAA(aimX - r - 6.0f, aimY, aimX - r + 6.0f, aimY, color, 2.0f);	// 左
+		DrawLineAA(aimX + r - 6.0f, aimY, aimX + r + 6.0f, aimY, color, 2.0f);	// 右
+		DrawLineAA(aimX, aimY - r - 6.0f, aimX, aimY - r + 6.0f, color, 2.0f);	// 上
+		DrawLineAA(aimX, aimY + r - 6.0f, aimX, aimY + r + 6.0f, color, 2.0f);	// 下
+	}
+}
+
+void GameScene::DrawSlowEffect()
+{
+	if (slowFrame_ <= 0) return;
+
+	// 画面全体を青くする（始まった瞬間が一番濃く、スローが終わるにつれて薄くなる）
+	int alpha = kSlowTintAlpha * slowFrame_ / kSlowFrame;
+	SetDrawBlendMode(DX_BLENDMODE_ALPHA, alpha);
+	DrawBox(0, 0, Game::kScreenWidth, Game::kScreenHeight, GetColor(80, 140, 255), true);
+	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+
+	// 始まってから kJustTextFrame の間だけ、自機の上に「PREDICTION FAILED」を出す
+	int elapsed = kSlowFrame - slowFrame_;	// スローが始まってからのフレーム数
+	if (elapsed < kJustTextFrame)
+	{
+		int oldSize = GetFontSize();	// 元の文字の大きさを覚えておく
+		SetFontSize(kJustTextSize);
+		const wchar_t* text = kJustText;
+		int textW = GetDrawStringWidth(text, static_cast<int>(wcslen(text)));
+		int x = static_cast<int>(player_.GetX() + player_.GetSize() / 2.0f) - textW / 2;	// 自機の真上の真ん中
+		int y = static_cast<int>(player_.GetY()) - 70;
+		DrawString(x, y, text, GetColor(150, 230, 255));
+		SetFontSize(oldSize);	// 必ず元に戻す！（戻さないと、ほかの文字も大きくなる）
 	}
 }
 
@@ -510,6 +673,8 @@ GameScene::GameScene(SceneController& ctrl) :
 	waveStartKill_(0),				// 最初はまだ1体も倒していない
 	isGameOver_(false),
 	isClear_(false),
+	slowFrame_(0),					// 最初はスローしていない
+	isJustDodgeUsed_(false),
 	// 最初の状態は「フェードイン」
 	update_(&GameScene::FadeInUpdate),
 	draw_(&GameScene::FadeDraw)

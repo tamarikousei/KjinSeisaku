@@ -10,6 +10,7 @@ class EnemyDodge : public Enemy
 
 		void Update() override;	// 毎フレームの動き
 		void GetAimPos(const AimInfo& info, float& outX, float& outY) const override;	// 狙う位置を返す
+		AimStyle GetAimStyle() const override { return AimStyle::Lead; }	// 予告：自機から「よけた先」への矢印を出す
 
 		void PickTarget();		// 次に移動する場所を決める
 
