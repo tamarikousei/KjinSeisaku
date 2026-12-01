@@ -39,6 +39,7 @@ public:
 	bool FireTo(float centerX, float centerY, float targetCenterX, float targetCenterY, float speed, unsigned int color);
 
 	Shots_t& GetShots();	// 全部の弾（当たり判定に使う）
+	const Shots_t& GetShots() const;	// 全部の弾（読むだけ。const の関数から使う）
 
 private:
 	Shot* FindFreeShot();	// 使っていない弾を1つ探す（なければ nullptr）

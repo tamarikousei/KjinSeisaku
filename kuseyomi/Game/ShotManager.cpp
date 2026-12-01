@@ -68,6 +68,12 @@ ShotManager::Shots_t& ShotManager::GetShots()
 	return shots_;
 }
 
+// 読むだけ版（const の関数から呼ばれたときは、こちらが自動で選ばれる）
+const ShotManager::Shots_t& ShotManager::GetShots() const
+{
+	return shots_;
+}
+
 Shot* ShotManager::FindFreeShot()
 {
 	for (auto& shot : shots_)

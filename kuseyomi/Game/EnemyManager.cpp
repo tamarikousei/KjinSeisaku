@@ -2,6 +2,7 @@
 #include "Enemy.h"
 #include "EnemySniper.h"
 #include "EnemyNormal.h"
+#include "EnemyDodge.h"
 #include "../Random.h"
 #include "../Game.h"
 
@@ -20,7 +21,7 @@ EnemyManager::EnemyManager() :
 	spawnTimer_(kFirstSpawnFrame),
 	killCount_(0),
 	isSpawnEnabled_(true),	// 最初は「出す」
-	waveData_{ 5, 3, 0 }	// SetWaveData が呼ばれるまでの仮の値（WAVE 1 と同じ：倒す数5・最大3体・狙撃0%）
+	waveData_{ 5, 3, 0, 0 }	// SetWaveData が呼ばれるまでの仮の値（WAVE 1 と同じ：倒す数5・最大3体・狙撃0%・回避0%）
 {
 }
 
@@ -113,6 +114,11 @@ void EnemyManager::Spawn()
 	if (roll < waveData_.sniperRate)
 	{
 		enemies_.push_back(std::make_shared<EnemySniper>(x, y));
+	}
+	// その次の dodgeRate 通りなら回避学習型（狙撃 35・回避 20 なら 35〜54 の20通り = 20%）
+	else if (roll < waveData_.sniperRate + waveData_.dodgeRate)
+	{
+		enemies_.push_back(std::make_shared<EnemyDodge>(x, y));
 	}
 	else
 	{

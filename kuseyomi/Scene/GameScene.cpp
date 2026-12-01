@@ -27,18 +27,19 @@ namespace
 	// 敵は2秒に1体出る → 30秒で最大15体なので、倒す数は15より少なくしてある
 	constexpr WaveData kWaveTable[kWaveMax] =
 	{
-		// 倒す数, 同時の最大数, 狙撃の確率(%)
-		{  5, 3,  0 },	// WAVE 1：練習（普通の敵だけ）
-		{  8, 4, 25 },	// WAVE 2：狙撃の紹介（4体に1体くらい）
-		{ 10, 5, 50 },	// WAVE 3：本番（同時の数が今のゲームと同じ5体）
-		{ 12, 6, 60 },	// WAVE 4：圧力（同時の数を増やす）
-		{ 13, 7, 75 },	// WAVE 5：最終（狙撃の確率は今のゲームと同じ75%）
+		// 倒す数, 同時の最大数, 狙撃の確率(%), 回避の確率(%)（狙撃 ＋ 回避 は 100 以下。残りが普通の敵）
+		{  5, 3,  0,  0 },	// WAVE 1：練習（普通の敵だけ）
+		{  8, 4, 25,  0 },	// WAVE 2：狙撃の紹介（4体に1体くらい）
+		{ 10, 5, 35, 20 },	// WAVE 3：回避学習型の紹介（よけ方の記録が WAVE 1・2 でたまってから出す）
+		{ 12, 6, 40, 30 },	// WAVE 4：圧力（同時の数を増やす）
+		{ 13, 7, 45, 35 },	// WAVE 5：最終（普通の敵は 20%）
 	};
 	constexpr int kWaveTimeFrame = 1800;	// 1ウェーブで敵が出てくる時間（30秒 × 60fps）
 	constexpr int kWaveBannerFrame = 120;	// 「WAVE　〇/〇」を表示する時間（2秒 × 60fps）
 	constexpr int kEnemyShotDamage = 10;		// 敵の弾が当たったときのダメージ
 
 	constexpr int kRecordInterval = 6;		// 学習：記録する間隔（60fps × 0.1秒 = 6フレーム）
+	constexpr float kDodgeNearDist = 150.0f;	// よけ方の学習：敵の弾がこの距離（px）より近いときだけ記録する（弾の速さ 5px なら約0.5秒で届く距離）
 
 	constexpr int kFadeInterval = 30;		// フェードにかけるフレーム数
 	constexpr int kEndWaitFrame = 60;		// 決着してからフェードアウトを始めるまでの待ち時間
@@ -197,9 +198,45 @@ void GameScene::RecordPlayer()
 		float centerX = player_.GetX() + player_.GetSize() / 2;
 		float centerY = player_.GetY() + player_.GetSize() / 2;
 		learnMap_.Record(centerX, centerY);
+
+		// ---- よけ方の学習：敵の弾が近くにあるときだけ、よける方向を記録する ----
+		// 前に記録した位置と今の位置の差を求める（前の位置は、Init で決まった位置を覚えておいたもの）
+		float moveX = player_.GetX() - prevRecordX_;
+		float moveY = player_.GetY() - prevRecordY_;
+		// 敵の弾が近くにあるときだけ、よける方向を記録する（敵の弾が近くにないときは、よける必要がないので記録しない）
+		if (IsEnemyShotNear())
+		{
+			dodgeMap_.Record(moveX, moveY);
+		}
+		// 次の「動いた量」を覚えておく
+		prevRecordX_ = player_.GetX();
+		prevRecordY_ = player_.GetY();
 	}
 
 	learnMap_.Decay();	// 学習データを少し薄くする（毎フレーム）
+	dodgeMap_.Decay();	// よけ方の学習データも少し薄くする（毎フレーム）
+}
+
+bool GameScene::IsEnemyShotNear() const
+{
+	float playerX = player_.GetX() + player_.GetSize() / 2.0f;
+	float playerY = player_.GetY() + player_.GetSize() / 2.0f;
+
+	for (const Shot& shot  : enemyShots_.GetShots())
+	{
+		if (!shot.IsExist())continue;	// 存在していない弾は無視
+
+		// 弾の中心座標
+		float dx = shot.GetX() + shot.GetSize() / 2.0f - playerX;
+		float dy = shot.GetY() + shot.GetSize() / 2.0f - playerY;
+
+		// 距離の2乗どうしで比べる
+		if (dx * dx + dy * dy < kDodgeNearDist * kDodgeNearDist)
+		{
+			return true;	// 近くにある
+		}	
+	}
+	return false;	// 近くにない
 }
 
 void GameScene::PlayerShoot(Input& input)
@@ -244,7 +281,7 @@ void GameScene::DrawDebugInfo()
 {
 	if (!kDebugInfo) return;
 
-	constexpr int kLineNum = 10;	// 下で描く行の数（行を増やしたらここも増やす）
+	constexpr int kLineNum = 12;	// 下で描く行の数（行を増やしたらここも増やす）
 	int bgH = kDebugPad * 2 + kLineNum * kDebugLineH;	// 枠の高さ
 
 	// 半透明の黒い枠（後ろのヒートマップや敵が少し透けて見える）
@@ -311,6 +348,17 @@ void GameScene::DrawDebugInfo()
 	DrawFormatString(x, y, white, L"ENEMY    : %d  KILL %d  WAVE %d/%d",
 		enemyManager_.GetEnemyCount(), enemyManager_.GetKillCount(),
 		enemyManager_.GetKillCount() - waveStartKill_, kWaveTable[wave_ - 1].killCount);
+	y += kDebugLineH;
+
+	// ⑪⑫ よけ方の学習（敵の弾が近いあいだは黄色。数字が大きい向きが「よけるクセ」）
+	// R=右 DR=右下 D=下 DL=左下 L=左 UL=左上 U=上 UR=右上 STOP=止まる
+	unsigned int dodgeColor = IsEnemyShotNear() ? yellow : white;
+	DrawFormatString(x, y, dodgeColor, L"DODGE    : R%.0f DR%.0f D%.0f DL%.0f",
+		dodgeMap_.GetCount(0), dodgeMap_.GetCount(1), dodgeMap_.GetCount(2), dodgeMap_.GetCount(3));
+	y += kDebugLineH;
+	DrawFormatString(x, y, dodgeColor, L"           L%.0f UL%.0f U%.0f UR%.0f STOP%.0f",
+		dodgeMap_.GetCount(4), dodgeMap_.GetCount(5), dodgeMap_.GetCount(6), dodgeMap_.GetCount(7),
+		dodgeMap_.GetCount(DodgeMap::kStopIndex));
 }
 
 void GameScene::DrawAmmo()
@@ -364,7 +412,8 @@ void GameScene::ShootFrom(const Enemy& enemy)
 	AimInfo info = {
 		player_.GetX() + player_.GetSize() / 2.0f,
 		player_.GetY() + player_.GetSize() / 2.0f,
-		learnMap_
+		learnMap_,
+		dodgeMap_
 	};
 
 	// 敵に「どこ狙う？」と聞く（答えは「狙う場所の真ん中」）
@@ -449,6 +498,8 @@ GameScene::GameScene(SceneController& ctrl) :
 	shotCooldown_(0),				// 最初からすぐ撃てる（ヘッダーの順番にそろえて一番上へ）
 	ammo_(kAmmoMax),				// 最初は弾が満タン
 	reloadFrame_(0),				// 最初はリロードしていない
+	prevRecordX_(0.0f),				// 位置はコンストラクタの中で、player_.Init() のあとに入れ直す
+	prevRecordY_(0.0f),
 	debugIsPad_(false),				// デバッグ表示用（NormalUpdate で毎フレーム入れ直す）
 	debugLeftStick_(),
 	debugRightStick_(),
@@ -474,6 +525,9 @@ GameScene::GameScene(SceneController& ctrl) :
 	playerShots_.SetImage(L"date/Gun/base_bullet.png", DX_PI / 2);
 	enemyShots_.SetImage(L"date/Enemy/Slitherer/slitherer_projectile.png", 0.0);
 	learnMap_.Init();
+	dodgeMap_.Init();
+	prevRecordX_ = player_.GetX();	// 最初の位置（Init で決まった位置）を覚えておく
+	prevRecordY_ = player_.GetY();
 	background_.Init();
 
 	// WAVE 1 のデータを敵の管理役に渡す（表の 0 番 = WAVE 1）

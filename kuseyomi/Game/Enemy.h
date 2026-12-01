@@ -4,6 +4,8 @@
 
 class LearnMap;
 
+class DodgeMap;
+
 // 敵のアニメーションの種類（自機の AnimType と名前がかぶらないように EnemyAnim にしている）
 enum class EnemyAnim
 {
@@ -19,6 +21,7 @@ struct AimInfo
 		float playerX_;		// 真ん中
 		float playerY_;		// 真ん中
 		const LearnMap& learnMap_;	// 学習マップ（敵が撃つときに使う）
+		const DodgeMap& dodgeMap_;	// よけ方マップ（敵の弾が近いあいだは黄色で表示）
 };
 
 

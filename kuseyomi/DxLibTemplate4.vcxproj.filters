@@ -66,6 +66,9 @@
     <ClCompile Include="Game\EnemySniper.cpp">
       <Filter>Game</Filter>
     </ClCompile>
+    <ClCompile Include="Game\EnemyDodge.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
     <ClCompile Include="Game\EnemyNormal.cpp">
       <Filter>Game</Filter>
     </ClCompile>
@@ -73,6 +76,9 @@
       <Filter>Game</Filter>
     </ClCompile>
     <ClCompile Include="Game\Background.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\DodgeMap.cpp">
       <Filter>Game</Filter>
     </ClCompile>
     <ClCompile Include="Game\LearnMap.cpp">
@@ -134,6 +140,9 @@
     <ClInclude Include="Game\EnemySniper.h">
       <Filter>Game</Filter>
     </ClInclude>
+    <ClInclude Include="Game\EnemyDodge.h">
+      <Filter>Game</Filter>
+    </ClInclude>
     <ClInclude Include="Game\EnemyNormal.h">
       <Filter>Game</Filter>
     </ClInclude>
@@ -141,6 +150,9 @@
       <Filter>Game</Filter>
     </ClInclude>
     <ClInclude Include="Game\Background.h">
+      <Filter>Game</Filter>
+    </ClInclude>
+    <ClInclude Include="Game\DodgeMap.h">
       <Filter>Game</Filter>
     </ClInclude>
     <ClInclude Include="Game\LearnMap.h">

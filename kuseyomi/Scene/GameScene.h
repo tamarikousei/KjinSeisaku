@@ -4,6 +4,7 @@
 #include "../Game/ShotManager.h"
 #include "../Game/EnemyManager.h"
 #include "../Game/LearnMap.h"
+#include "../Game/DodgeMap.h"
 #include "../Game/Background.h"
 #include "../Vec2.h"
 
@@ -18,6 +19,9 @@ private:
 	EnemyManager enemyManager_;			// 敵の出現と管理（何体でも出せる）
 	ShotManager enemyShots_;			// 敵の弾（最大数は GameScene.cpp の kEnemyShotMax）
 	LearnMap learnMap_;					// 学習データ（マスごとの滞在回数）
+	DodgeMap dodgeMap_;					// 学習データ（弾が近いときに、どっちへよけたか）
+	float prevRecordX_;					// 前に記録したときのプレイヤーの位置（動いた量を出すのに使う）
+	float prevRecordY_;
 	Background background_;				// 背景（紺色 ＋ 星空 ＋ 惑星）
 
 	int shotCooldown_;	// プレイヤーが次に打てるまでの残りのフレーム数
@@ -52,6 +56,7 @@ private:
 
 	// ---- NormalUpdate の中身を、役割ごとに分けたもの ----
 	void RecordPlayer();				// 学習：プレイヤーの居場所を記録する
+	bool IsEnemyShotNear() const;		// 敵の弾がプレイヤーの近くにあるか
 	void PlayerShoot(Input& input);		// プレイヤーが撃つ
 	void EnemyShoot();					// 撃てる敵に撃たせる
 	void ShootFrom(const Enemy& enemy);	// 敵1体から、くじ引きで決めたマスへ1発撃つ
