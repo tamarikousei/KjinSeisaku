@@ -549,7 +549,8 @@ void GameScene::NormalDraw()
 
 	// 学習データ（ヒートマップとマス目）は、背景のすぐ上に描く
 	learnMap_.DrawDebug();
-	DrawAimMarks();		// 予告（ヒートマップの上、キャラの下）
+	// 【一旦オフ】予告（線・矢印・照準・光るマス）。戻すときは、下の行の先頭の // を消す
+//	DrawAimMarks();		// 予告（ヒートマップの上、キャラの下）
 
 	player_.Draw();
 	playerShots_.Draw();	// プレイヤーの弾を全部描く

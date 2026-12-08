@@ -14,6 +14,7 @@ namespace
 {
 	constexpr int kFadeInterval = 30;	// フェードにかけるフレーム数（0.5秒）
 	constexpr int kBlinkInterval = 30;	// 「スタート」の文字の点滅間隔
+	constexpr bool kShowLogo = false;	// 【一旦オフ】タイトルロゴを出すか（true に戻すと、ロゴと光の線がまた出る）
 	constexpr int kLogoY = 90;			// タイトルロゴの上の位置（横は画面の真ん中）
 	constexpr int kStartTextY = 500;	// 「クリックでスタート」の位置（ロゴの下）
 
@@ -139,6 +140,8 @@ void TitleScene::StartDraw()
 	int bandH = logoH / kGlitchBandNum;	// 帯1本の高さ（297 ÷ 8 = 37px。あまりは最後の帯に足す）
 	auto drawBands = [&]()	// 同じ描き方を2回使うので、ここだけで使う小さな関数（ラムダ）にしておく
 	{
+		if (!kShowLogo) return;	// ロゴがオフなら描かない
+
 		for (int i = 0; i < kGlitchBandNum; ++i)
 		{
 			int srcY = i * bandH;	// 画像の中の、この帯の上端
@@ -163,6 +166,8 @@ void TitleScene::StartDraw()
 
 void TitleScene::DrawLogo(int x, int y, int w, int h)
 {
+	if (!kShowLogo) return;	// ロゴがオフなら、光の線も描かない
+
 	DrawGraph(x, y, logoHandle_, true);	// true：透明な部分は描かない
 
 	// ---- スキャンライン ----
