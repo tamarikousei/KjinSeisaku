@@ -5,10 +5,17 @@
 
 // x, y : 出現する位置（左上）
 // 「: Enemy(...)」で、親のコンストラクタに値を渡す
-//   大きさ32px / HP3 / 色は青（狙撃型の赤と見分けるため） / 速さ2.0px/フレーム
+//   大きさ43px（絵を1.5倍→2倍にしたので 32 → 43） / HP3 / 色は青（狙撃型の赤と見分けるため） / 速さ2.0px/フレーム
 EnemyNormal::EnemyNormal(float x, float y) :
-	Enemy(x, y, 32, 3, GetColor(0, 0, 255), 2.0f)
+	Enemy(x, y, 43, 3, GetColor(0, 0, 255), 2.0f)
 {
+	// 見た目は Walker（素材：Alien Takeover）。数字はコマ数（画像の幅 ÷ 48）
+	LoadAnim(EnemyAnim::Move, L"date/Enemy/Walker/walker_run.png", 6);
+	LoadAnim(EnemyAnim::Attack, L"date/Enemy/Walker/walker_attack.png", 6);
+	LoadAnim(EnemyAnim::Hit, L"date/Enemy/Walker/walker_hit.png", 6);
+	LoadAnim(EnemyAnim::Die, L"date/Enemy/Walker/walker_die.png", 9);
+	fireFrame_ = 3;	// 攻撃アニメ：0〜2 で構えて、3 で斬る（赤い斬撃が出るコマ）ので、3 で弾を出す
+
 	PickTarget();	// 最初の移動先を決める
 }
 

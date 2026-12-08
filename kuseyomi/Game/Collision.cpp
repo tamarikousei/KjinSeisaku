@@ -49,8 +49,10 @@ void Collision::CheckShotsToEnemies(ShotManager& shots, EnemyManager& enemies, i
 	}
 }
 
-void Collision::CheckShotsToPlayer(ShotManager& shots, Player& player, int damage)
+bool Collision::CheckShotsToPlayer(ShotManager& shots, Player& player, int damage)
 {
+	bool isJustDodge = false;	// ダッシュで弾をすり抜けたか（最初は「すり抜けていない」）
+
 	for (auto& shot : shots.GetShots())
 	{
 		if (!shot.IsExist()) continue;	// 弾がないなら調べない
@@ -59,12 +61,17 @@ void Collision::CheckShotsToPlayer(ShotManager& shots, Player& player, int damag
 		if (IsHitCircle(shot.GetX(), shot.GetY(), shot.GetSize(),
 			player.GetX(), player.GetY(), player.GetSize()))
 		{
-			// ダッシュ中は、弾を消さずにすり抜ける（ダメージもなし）
-			// ※ あとで「見切り（スロー・攻撃力アップ）」の判定をここに入れる
-			if (player.IsDashing()) continue;
+			// ダッシュ中は、弾を消さずにすり抜ける（ダメージもなし）→ 見切り
+			// （ほかの弾の判定も最後まで続けたいので、ここでは return せず覚えておくだけ）
+			if (player.IsDashing())
+			{
+				isJustDodge = true;
+				continue;
+			}
 
 			shot.Erase();
 			player.Hit(damage);	// 無敵時間中なら Player::Hit の中でダメージなしになる
 		}
 	}
+	return isJustDodge;
 }

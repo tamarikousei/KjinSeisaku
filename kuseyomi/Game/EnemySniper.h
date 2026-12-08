@@ -11,7 +11,8 @@ public:
 	void Update() override;
 
 	void GetAimPos(const AimInfo& info, float& outX,float& outY)const override;
-	
+	AimStyle GetAimStyle() const override { return AimStyle::Cell; }	// 予告：狙うマスを光らせる
+
 	void PickTarget();
 
 private:

@@ -2,6 +2,9 @@
 #include "Enemy.h"
 #include "EnemySniper.h"
 #include "EnemyNormal.h"
+#include "EnemyDodge.h"
+#include "EnemyTurret.h"
+#include "LearnMap.h"
 #include "../Random.h"
 #include "../Game.h"
 
@@ -13,14 +16,17 @@ namespace
 	// 出現する範囲（画面の上の方）
 	constexpr float kSpawnTop = 40.0f;		// 一番上
 	constexpr float kSpawnBottom = 240.0f;	// 一番下
-	constexpr int kSpawnMargin = 60;		// 左右の端からこれだけ離す（敵の大きさ50より少し大きく）
+	constexpr int kSpawnMargin = 60;		// 左右の端からこれだけ離す（敵の大きさ43より少し大きく）
+
+	constexpr int kStationaryMax = 1;		// 設置型を同時に何体まで出すか（同じマスに重ならないように1体）
 }
 
 EnemyManager::EnemyManager() :
 	spawnTimer_(kFirstSpawnFrame),
 	killCount_(0),
 	isSpawnEnabled_(true),	// 最初は「出す」
-	waveData_{ 5, 3, 0 }	// SetWaveData が呼ばれるまでの仮の値（WAVE 1 と同じ：倒す数5・最大3体・狙撃0%）
+	waveData_{ 5, 3, 0, 0, 0 },	// SetWaveData が呼ばれるまでの仮の値（WAVE 1 と同じ：倒す数5・最大3体・狙撃0%・回避0%・設置0%）
+	learnMap_(nullptr)			// SetLearnMap が呼ばれるまでは、設置型は出さない
 {
 }
 
@@ -51,6 +57,7 @@ void EnemyManager::Update()
 			enemy->TickShotTimer();
 			enemy->Update();	// 中身が狙撃型なら、狙撃型の Update が動く（virtual）
 		}
+		enemy->UpdateAnim();	// アニメのコマを進める（やられ中も進める）
 	}
 
 	// ③ やられた敵をリストから消す
@@ -97,6 +104,37 @@ void EnemyManager::SetWaveData(const WaveData& data)
 	waveData_ = data;	// 受け取ったデータをコピーして覚える（Update と Spawn が毎フレーム使う）
 }
 
+void EnemyManager::SetLearnMap(const LearnMap* learnMap)
+{
+	learnMap_ = learnMap;
+}
+
+int EnemyManager::CountStationary() const
+{
+	int count = 0;
+	for (const auto& enemy : enemies_)
+	{
+		if (enemy->IsStationary()) count++;
+	}
+	return count;
+}
+
+bool EnemyManager::SpawnTurret()
+{
+	if (learnMap_ == nullptr) return false;
+	if (CountStationary() >= kStationaryMax) return false;	// もう居座っている設置型がいる
+
+	// 一番よくいるマスの真ん中に出す（まだ何も記録されていなければ出せない）
+	float centerX, centerY;
+	if (!learnMap_->GetHottestPos(centerX, centerY)) return false;
+
+	// 渡すのは左上なので、真ん中から大きさの半分だけずらす
+	// （設置型の大きさ 48 の半分。EnemyTurret.cpp の kSize を変えたら、ここも合わせる）
+	constexpr float kTurretHalf = 24.0f;
+	enemies_.push_back(std::make_shared<EnemyTurret>(centerX - kTurretHalf, centerY - kTurretHalf));
+	return true;
+}
+
 void EnemyManager::Spawn()
 {
 	// 画面の上の方の、ランダムな位置に出す
@@ -112,6 +150,20 @@ void EnemyManager::Spawn()
 	if (roll < waveData_.sniperRate)
 	{
 		enemies_.push_back(std::make_shared<EnemySniper>(x, y));
+	}
+	// その次の dodgeRate 通りなら回避学習型（狙撃 35・回避 20 なら 35〜54 の20通り = 20%）
+	else if (roll < waveData_.sniperRate + waveData_.dodgeRate)
+	{
+		enemies_.push_back(std::make_shared<EnemyDodge>(x, y));
+	}
+	// その次の turretRate 通りなら設置型（よくいるマスに出す）
+	// 出せなかったとき（もう1体いる・まだ記録がない）は、かわりに普通の敵を出す
+	else if (roll < waveData_.sniperRate + waveData_.dodgeRate + waveData_.turretRate)
+	{
+		if (!SpawnTurret())
+		{
+			enemies_.push_back(std::make_shared<EnemyNormal>(x, y));
+		}
 	}
 	else
 	{

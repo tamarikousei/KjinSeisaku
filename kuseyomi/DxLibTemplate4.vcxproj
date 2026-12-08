@@ -153,6 +153,8 @@
   <ItemGroup>
     <ClCompile Include="Game\Enemy.cpp" />
     <ClCompile Include="Game\EnemyManager.cpp" />
+    <ClCompile Include="Game\Background.cpp" />
+    <ClCompile Include="Game\DodgeMap.cpp" />
     <ClCompile Include="Game\LearnMap.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Game\Player.cpp" />
@@ -168,7 +170,9 @@
     <ClCompile Include="Scene\GameScene.cpp" />
     <ClCompile Include="Scene\ResultScene.cpp" />
     <ClCompile Include="Game\EnemySniper.cpp" />
+    <ClCompile Include="Game\EnemyDodge.cpp" />
     <ClCompile Include="Game\EnemyNormal.cpp" />
+    <ClCompile Include="Game\EnemyTurret.cpp" />
     <ClCompile Include="Game\ShotManager.cpp" />
     <ClCompile Include="Game\Collision.cpp" />
   </ItemGroup>
@@ -176,6 +180,8 @@
     <ClInclude Include="Game\Enemy.h" />
     <ClInclude Include="Game\EnemyManager.h" />
     <ClInclude Include="Game.h" />
+    <ClInclude Include="Game\Background.h" />
+    <ClInclude Include="Game\DodgeMap.h" />
     <ClInclude Include="Game\LearnMap.h" />
     <ClInclude Include="Game\Player.h" />
     <ClInclude Include="Game\Shot.h" />
@@ -191,7 +197,9 @@
     <ClInclude Include="Scene\GameScene.h" />
     <ClInclude Include="Scene\ResultScene.h" />
     <ClInclude Include="Game\EnemySniper.h" />
+    <ClInclude Include="Game\EnemyDodge.h" />
     <ClInclude Include="Game\EnemyNormal.h" />
+    <ClInclude Include="Game\EnemyTurret.h" />
     <ClInclude Include="Game\ShotManager.h" />
     <ClInclude Include="Game\Collision.h" />
     <ClInclude Include="Game\WaveData.h" />

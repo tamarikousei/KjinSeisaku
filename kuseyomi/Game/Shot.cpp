@@ -5,7 +5,8 @@
 
 namespace
 {
-	constexpr int kSize = 8;	// 弾のサイズ
+	constexpr int kSize = 16;	// 弾のサイズ（当たり判定。キャラを2倍にしたので 8 → 16）
+	constexpr double kDrawScale = 2.0;	// 弾の絵を何倍で描くか（自機の弾 8×8 → 16×16、敵の弾 10×4 → 20×8）
 }
 
 Shot::Shot():
@@ -86,10 +87,31 @@ void Shot::Update()
 
 }
 
-void Shot::Draw()
+void Shot::Draw(int handle, double angleOffset)
 {
 	if (!isExist_) return;
-	DrawBox(static_cast<int>(x_), static_cast<int>(y_), static_cast<int>(x_) + kSize, static_cast<int>(y_) + kSize, color_, true);
+
+	if (handle == -1)
+	{
+		// 絵がないとき（読み込み失敗など）は、今までどおり四角を描く
+		DrawBox(static_cast<int>(x_), static_cast<int>(y_), static_cast<int>(x_) + kSize, static_cast<int>(y_) + kSize, color_, true);
+		return;
+	}
+
+	// 飛んでいる向き（vx_, vy_）の角度に、絵の向きのずれを足して回す
+	double angle = atan2(vy_, vx_) + angleOffset;
+
+	// color_ を R・G・B に分けて、絵に色を掛ける（白い絵なら、その色になる）
+	// 例：color_ が黄色(255,255,0) なら、白い弾が黄色になる
+	int r, g, b;
+	GetColor2(color_, &r, &g, &b);
+	SetDrawBright(r, g, b);
+
+	// x_, y_ は左上なので、真ん中（＋半分）に絵の真ん中を合わせて描く
+	DrawRotaGraph(static_cast<int>(x_ + kSize / 2), static_cast<int>(y_ + kSize / 2),
+		kDrawScale, angle, handle, true);
+
+	SetDrawBright(255, 255, 255);	// 元に戻す（戻さないと、このあと描くもの全部に色が付く）
 }
 
 int Shot::GetSize() const
