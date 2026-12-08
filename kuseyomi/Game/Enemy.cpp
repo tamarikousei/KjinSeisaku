@@ -15,7 +15,7 @@ namespace
 	constexpr int kOpaque = 255;	// 透明度（255で不透明）
 
 	constexpr int kFrameSize = 48;			// 素材の1コマの幅・高さ(px)
-	constexpr double kDrawScale = Game::kCharaScale;	// 描く大きさ（自機と同じく Game.h で決めた倍率）
+	constexpr double kDrawScale = Game::kCharaScale;	// 描く大きさのふだんの値（自機と同じく Game.h で決めた倍率。子クラスで drawScale_ を変えられる）
 	constexpr int kAnimInterval = 6;		// 移動・攻撃・被弾のコマを切り替える間隔（フレーム数）
 }
 
@@ -33,6 +33,7 @@ Enemy::Enemy(float x, float y, int size, int hp, unsigned int color, float speed
 	anim_(EnemyAnim::Move),
 	animTimer_(0),
 	isLeft_(false),
+	drawScale_(kDrawScale),
 	fireFrame_(0),
 	hasFired_(false),
 	hasAim_(false),
@@ -168,7 +169,7 @@ void Enemy::Draw() const
 	{
 		// 当たり判定の四角（左上 x_, y_ / 大きさ size_）の真ん中に、絵の真ん中を合わせて描く
 		DrawRotaGraph(static_cast<int>(x_ + size_ / 2), static_cast<int>(y_ + size_ / 2),
-			kDrawScale, 0.0, handle, true, isLeft_);	// 左向きなら反転する
+			drawScale_, 0.0, handle, true, isLeft_);	// 左向きなら反転する
 	}
 	else
 	{

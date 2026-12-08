@@ -38,6 +38,8 @@ private:
 	int wave_;			// 今何ウェーブ目か
 	int waveFrame_;		// 今のウェーブが始まってからのフレーム数
 	int waveStartKill_;	// ウェーブが始まったときの「倒した数の合計」（引き算に使う）
+	bool isBossWave_;	// ボスの番か（最後のウェーブが終わったら true）
+	int bossFrame_;		// ボスが出てからのフレーム数（「WARNING」の表示に使う）
 	bool isGameOver_;	// プレイヤーがやられたか
 	bool isClear_;		// 決まった数の敵を倒したか
 	int slowFrame_;			// 見切りのスローの残りフレーム数（0 ならスローしていない）
@@ -68,6 +70,7 @@ private:
 	void DrawDebugInfo();				// デバッグ情報を右上に描く
 	void DrawAimMarks();				// 予告：学習する敵が「ここを狙っている」を描く
 	void DrawSlowEffect();				// 見切りのスロー中の見た目（画面を青く・「PREDICTION FAILED」の文字）
+	void DrawBoss();					// ボスの HP バーと「WARNING」（ボスの番だけ）
 
 public:
 	GameScene(SceneController& ctrl);

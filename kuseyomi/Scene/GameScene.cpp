@@ -8,6 +8,7 @@
 #include "GameScene.h"
 #include "ResultScene.h"
 #include "../Game/Enemy.h"
+#include "../Game/EnemyBoss.h"	// ボスの最大 HP（EnemyBoss::kMaxHp）を HP バーに使う
 #include "../Game/Collision.h"
 #include "../Game/WaveData.h"
 #include "../Game.h"
@@ -16,7 +17,7 @@
 namespace
 {
 	constexpr int kPlayerShotMax = 40;		// プレイヤーの弾の最大数（連射で画面に約32発出るので余裕をもって40）
-	constexpr int kEnemyShotMax = 40;		// 敵の弾の最大数（設置型が1回に8発撃つので、20 から増やした）
+	constexpr int kEnemyShotMax = 60;		// 敵の弾の最大数（ボスが怒ると1回に18発撃つので、40 から増やした）
 	constexpr int kPlayerShotDamage = 1;	// プレイヤーの弾が敵に当たったときのダメージ
 
 	constexpr float kShotSpeed = 8.0f;		// プレイヤーの弾の速さ
@@ -25,6 +26,7 @@ namespace
 	constexpr float kEnemyShotSpeed = 5.0f;	// 敵の弾の速さ
 
 	constexpr int kWaveMax = 5;				// このウェーブ数を数え終えたらクリア
+	constexpr int kStartWave = 1;			// 【デバッグ】何ウェーブ目から始めるか（ボスを確かめるときは 5 にする。提出前は必ず 1）
 	// 1ウェーブ分の中身の表（上から順に WAVE 1 → 5）
 	// 敵は2秒に1体出る → 30秒で最大15体なので、倒す数は15より少なくしてある
 	constexpr WaveData kWaveTable[kWaveMax] =
@@ -39,6 +41,13 @@ namespace
 	constexpr int kWaveTimeFrame = 1800;	// 1ウェーブで敵が出てくる時間（30秒 × 60fps）
 	constexpr int kWaveBannerFrame = 120;	// 「WAVE　〇/〇」を表示する時間（2秒 × 60fps）
 	constexpr int kEnemyShotDamage = 10;		// 敵の弾が当たったときのダメージ
+
+	// ---- ボス ----
+	constexpr int kBossBannerFrame = 150;	// ボスが出たときに「WARNING」を出しておく時間（2.5秒）
+	constexpr int kBossBarW = 600;			// ボスの HP バーの幅
+	constexpr int kBossBarH = 14;			// ボスの HP バーの高さ
+	constexpr int kBossBarX = (Game::kScreenWidth - kBossBarW) / 2;	// 左端（画面の真ん中にそろえる。(1280 - 600) / 2 = 340）
+	constexpr int kBossBarY = Game::kScreenHeight - 34;				// 上端（画面の下。ボスは上にいるので、絵とかぶらないように）
 
 	constexpr int kRecordInterval = 6;		// 学習：記録する間隔（60fps × 0.1秒 = 6フレーム）
 	constexpr float kDodgeNearDist = 150.0f;	// よけ方の学習：敵の弾がこの距離（px）より近いときだけ記録する（弾の速さ 5px なら約0.5秒で届く距離）
@@ -180,6 +189,7 @@ void GameScene::NormalUpdate(Input& input)
 
 	// ---- ウェーブの流れ ----
 	waveFrame_++;	// 今のウェーブの経過時間を1フレーム進める
+	if (isBossWave_) bossFrame_++;	// ボスが出てからの時間（「WARNING」の表示に使う）
 
 	// このウェーブで倒した数 = 今の合計 − ウェーブが始まったときの合計（例：9 − 5 = 4体）
 	int waveKill = enemyManager_.GetKillCount() - waveStartKill_;
@@ -198,7 +208,18 @@ void GameScene::NormalUpdate(Input& input)
 	{
 		if (wave_ >= kWaveMax)
 		{
-			isClear_ = true;	// 最後のウェーブが終わった → クリア
+			if (!isBossWave_)
+			{
+				enemyManager_.SpawnBoss();	// ボスを1体出す
+				isBossWave_ = true;			// ボスの番になった
+				bossFrame_ = 0;				// 「WARNING」の表示を最初から
+				// waveFrame_ は戻さない（戻すと時間切れの判定が false に戻り、ボスを倒してもクリアにならないことがある）
+			}
+			else
+			{
+				// ボスが倒されたら、クリア
+				isClear_ = true;	// 最後のウェーブが終わった → クリア
+			}
 		}
 		else
 		{
@@ -476,6 +497,7 @@ void GameScene::EnemyShoot()
 		ShootFrom(*enemy, info);
 		enemy->ResetShotTimer(kEnemyShotInterval);	// 次に撃てるまで待たせる
 		enemy->ClearAim();	// 撃ったので予告を消す
+		enemy->OnShot();	// 撃ったことを敵に知らせる（ボスはここで次の攻撃に進む。ResetShotTimer より後に呼ぶ）
 	}
 }
 
@@ -565,6 +587,7 @@ void GameScene::NormalDraw()
 	int hpWidth = 240*player_.GetHP()/player_.GetMaxHp();
 	DrawBox(10,10,10+hpWidth,26,GetColor(0,255,0),true);
 	DrawAmmo();		// 残りの弾数（HPバーの下）
+	DrawBoss();		// ボスの HP バーと「WARNING」（ボスの番だけ）
 	DrawDebugInfo();	// デバッグ情報（右上。kDebugInfo が false なら何も描かない）
 //	DrawString(0, 0, L"GameScene", GetColor(255, 255, 255));
 //	DrawFormatString(0, 16, GetColor(255, 255, 255), L"FRAME:%d", playFrame_);
@@ -636,6 +659,40 @@ void GameScene::DrawAimMarks()
 	}
 }
 
+void GameScene::DrawBoss()
+{
+	if (!isBossWave_) return;	// ボスの番でなければ何も描かない
+
+	// ---- 「WARNING」（出てきてから kBossBannerFrame の間だけ、点滅させる） ----
+	if (bossFrame_ < kBossBannerFrame && (bossFrame_ / 15) % 2 == 0)	// 15フレームごとに表示・非表示を切り替える
+	{
+		int oldSize = GetFontSize();
+		SetFontSize(40);
+		const wchar_t* text = L"WARNING : ANALYZER CORE";	// 世界観「解析される」に合わせて、ボス＝解析の本体
+		int textW = GetDrawStringWidth(text, static_cast<int>(wcslen(text)));
+		DrawString((Game::kScreenWidth - textW) / 2, 300, text, GetColor(255, 60, 60));
+		SetFontSize(oldSize);	// 必ず元に戻す！
+	}
+
+	// ---- HP バー（画面の下の真ん中） ----
+	// ボスを探す（いなければ＝もう消えたなら、バーは描かない）
+	for (const auto& enemy : enemyManager_.GetEnemies())
+	{
+		if (!enemy->IsBoss()) continue;
+
+		// 残りの割合で幅を決める（例：HP 30 / 100 なら 600 × 30 / 100 = 180px）
+		int hpW = kBossBarW * enemy->GetHp() / EnemyBoss::kMaxHp;
+		// 半分を切ったら（怒り）赤、それまでは紫
+		unsigned int color = (enemy->GetHp() <= EnemyBoss::kMaxHp / 2) ? GetColor(255, 60, 60) : GetColor(200, 0, 255);
+
+		DrawBox(kBossBarX, kBossBarY, kBossBarX + kBossBarW, kBossBarY + kBossBarH, GetColor(60, 60, 60), true);	// 下地
+		DrawBox(kBossBarX, kBossBarY, kBossBarX + hpW, kBossBarY + kBossBarH, color, true);					// 残り
+		DrawBox(kBossBarX, kBossBarY, kBossBarX + kBossBarW, kBossBarY + kBossBarH, GetColor(255, 255, 255), false);	// 枠
+		DrawString(kBossBarX, kBossBarY - 18, L"ANALYZER CORE", GetColor(255, 255, 255));
+		break;	// ボスは1体だけなので、見つけたら終わり
+	}
+}
+
 void GameScene::DrawSlowEffect()
 {
 	if (slowFrame_ <= 0) return;
@@ -684,9 +741,11 @@ GameScene::GameScene(SceneController& ctrl) :
 	debugRightStick_(),
 	playFrame_(0),
 	stateFrame_(kFadeInterval),
-	wave_(1),						// 最初は1ウェーブ目から（表示「WAVE 1/○」にそのまま使える）
+	wave_(kStartWave),				// 最初は kStartWave ウェーブ目から（ふつうは 1。表示「WAVE 1/○」にそのまま使える）
 	waveFrame_(0),					// まだ時間はたっていない（0 から増えていく）
 	waveStartKill_(0),				// 最初はまだ1体も倒していない
+	isBossWave_(false),				// 最初はボスの番ではない
+	bossFrame_(0),
 	isGameOver_(false),
 	isClear_(false),
 	slowFrame_(0),					// 最初はスローしていない
@@ -714,8 +773,8 @@ GameScene::GameScene(SceneController& ctrl) :
 	// 設置型を「よくいるマス」に出せるように、場所の学習を敵の管理役に見せる
 	enemyManager_.SetLearnMap(&learnMap_);
 
-	// WAVE 1 のデータを敵の管理役に渡す（表の 0 番 = WAVE 1）
-	enemyManager_.SetWaveData(kWaveTable[0]);
+	// 最初のウェーブのデータを敵の管理役に渡す（表は 0 番から。kStartWave が 1 なら kWaveTable[0] = WAVE 1）
+	enemyManager_.SetWaveData(kWaveTable[kStartWave - 1]);
 }
 
 GameScene::~GameScene()

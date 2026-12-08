@@ -28,6 +28,7 @@ public:
 	int GetEnemyCount() const;			// 今いる敵の数（やられ中の敵もふくむ）
 	void SetWaveData(const WaveData& data);	// 今のウェーブのデータを受け取る（ウェーブが始まるときに呼ぶ）
 	void SetLearnMap(const LearnMap* learnMap);	// 場所の学習を受け取る（設置型を「よくいるマス」に出すのに使う）
+	void SpawnBoss(); // ボスを1体だす
 
 private:
 	void Spawn();	// 敵を1体出す

@@ -22,7 +22,7 @@ enum class AimStyle
 	None,	// 予告なし（何も覚えない敵。撃つ瞬間の自機を狙う）
 	Cell,	// マスを読む（狙撃型）：狙うマスを光らせて、照準を出す
 	Lead,	// よけ方を読む（回避学習型）：自機から「よけた先」への矢印と、照準を出す
-	Boss,	// ボス：自機の真ん中に照準を出す
+	// ボスは専用の見せ方を持たず、今の攻撃に合わせて Cell / Lead / None を返す（EnemyBoss::GetAimStyle）
 };
 
 struct AimInfo
@@ -83,6 +83,11 @@ public:
 	virtual int GetRadialNum() const { return 0; }
 	// 動かない敵か（設置型）。同じ場所に何体も重ならないように、同時に出す数を決めるのに使う
 	virtual bool IsStationary() const { return false; }
+	// ボスか（GameScene が、ボスの HP バーを出すのに使う）
+	virtual bool IsBoss() const { return false; }
+	// 弾を撃った直後に呼ばれる。ふだんは何もしない（ボスが「次の攻撃へ進む」のに使う）
+	// GetAimPos や GetRadialNum は const で中身を変えられないので、数字を進めるのはここでやる
+	virtual void OnShot() {}
 
 	// ---- 予告（構えた瞬間に狙う場所を決めて、撃つまで見せる） ----
 	// 予告の見せ方。何も覚えない敵は None のまま。学習する敵は子クラスで上書きする
@@ -124,6 +129,7 @@ protected:
 	EnemyAnim anim_;		// 今流しているアニメ
 	int animTimer_;			// 今のアニメが始まってからのフレーム数
 	bool isLeft_;			// 左向きか（左に動いたら true。画像を左右反転して描く）
+	double drawScale_;		// 絵を何倍で描くか（ふだんは Game::kCharaScale。ボスは大きくする）
 	int fireFrame_;			// 攻撃アニメの何コマ目で弾を出すか（子クラスで決める。例：腕を振り下ろすコマ）
 	bool hasFired_;			// 今の攻撃アニメで、もう撃ったか（1回の攻撃で2発出ないように）
 

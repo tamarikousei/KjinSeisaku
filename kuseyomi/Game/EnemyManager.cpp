@@ -4,6 +4,7 @@
 #include "EnemyNormal.h"
 #include "EnemyDodge.h"
 #include "EnemyTurret.h"
+#include "EnemyBoss.h"
 #include "LearnMap.h"
 #include "../Random.h"
 #include "../Game.h"
@@ -109,6 +110,7 @@ void EnemyManager::SetLearnMap(const LearnMap* learnMap)
 	learnMap_ = learnMap;
 }
 
+
 int EnemyManager::CountStationary() const
 {
 	int count = 0;
@@ -123,11 +125,11 @@ bool EnemyManager::SpawnTurret()
 {
 	if (learnMap_ == nullptr) return false;
 	if (CountStationary() >= kStationaryMax) return false;	// もう居座っている設置型がいる
-
+	
 	// 一番よくいるマスの真ん中に出す（まだ何も記録されていなければ出せない）
 	float centerX, centerY;
 	if (!learnMap_->GetHottestPos(centerX, centerY)) return false;
-
+	
 	// 渡すのは左上なので、真ん中から大きさの半分だけずらす
 	// （設置型の大きさ 48 の半分。EnemyTurret.cpp の kSize を変えたら、ここも合わせる）
 	constexpr float kTurretHalf = 24.0f;
@@ -139,13 +141,13 @@ void EnemyManager::Spawn()
 {
 	// 画面の上の方の、ランダムな位置に出す
 	float x = Random::Float(static_cast<float>(kSpawnMargin),
-		static_cast<float>(Game::kScreenWidth - kSpawnMargin * 2));
+	static_cast<float>(Game::kScreenWidth - kSpawnMargin * 2));
 	float y = Random::Float(kSpawnTop, kSpawnBottom);
-
-
+	
+	
 	// 0〜99 のどれか1つを引く（100通り）
 	int roll = Random::Int(0, 99);
-
+	
 	// 引いた数が sniperRate より小さければ狙撃型（sniperRate が 25 なら 0〜24 の25通り = 25%）
 	if (roll < waveData_.sniperRate)
 	{
@@ -168,6 +170,14 @@ void EnemyManager::Spawn()
 	else
 	{
 		enemies_.push_back(std::make_shared<EnemyNormal>(x, y));
-	}
+	}	
+}
+void EnemyManager::SpawnBoss()
+{
+	// 渡すのは左上の座標なので、画面の真ん中から、ボスの大きさの半分だけずらす（EnemyBoss.cpp の kSize を変えたら、ここも合わせる）
+	constexpr float kBossHalf = 48.0f;
+	constexpr float kBossY = 60.0f;	// ボスの出現位置（上から60px）
 
+	float x = Game::kScreenWidth / 2.0f - kBossHalf;
+	enemies_.push_back(std::make_shared<EnemyBoss>(x, kBossY));
 }
