@@ -54,6 +54,8 @@ void Background::Draw() const
 	// 一番下：暗い紺色で塗る（真っ黒だと、紺色の敵が背景に溶けて見えにくいため）
 	DrawBox(0, 0, Game::kScreenWidth, Game::kScreenHeight, GetColor(20, 24, 40), true);
 
+	// いったん止めている：星と惑星（戻すときは /* と */ の2行を消す）
+	/*
 	// 星（奥 → 手前の順に描く）
 	DrawStars(scroll_ * kBackStarSpeed, kBackStarOffset, kBackStarAlpha);
 	DrawStars(scroll_ * kFrontStarSpeed, 0, kFrontStarAlpha);
@@ -69,6 +71,7 @@ void Background::Draw() const
 		DrawRotaGraph(kPlanetBigX, kPlanetBigY, kPlanetBigScale, 0.0, planetBigHandle_, true);
 	}
 	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);	// 必ず元に戻す！
+	*/
 }
 
 void Background::DrawStars(float scroll, int offset, int alpha) const
