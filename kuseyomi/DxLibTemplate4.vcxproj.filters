@@ -54,6 +54,9 @@
     <ClCompile Include="Scene\ResultScene.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
+    <ClCompile Include="Scene\AnalysisScene.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
     <ClCompile Include="Game\Player.cpp">
       <Filter>Game</Filter>
     </ClCompile>
@@ -132,6 +135,9 @@
       <Filter>Scene</Filter>
     </ClInclude>
     <ClInclude Include="Scene\ResultScene.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Scene\AnalysisScene.h">
       <Filter>Scene</Filter>
     </ClInclude>
     <ClInclude Include="Game\Player.h">

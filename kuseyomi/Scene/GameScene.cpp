@@ -7,6 +7,7 @@
 #include "SceneController.h"
 #include "GameScene.h"
 #include "ResultScene.h"
+#include "AnalysisScene.h"
 #include "../Game/Enemy.h"
 #include "../Game/EnemyBoss.h"	// ボスの最大 HP（EnemyBoss::kMaxHp）を HP バーに使う
 #include "../Game/Collision.h"
@@ -25,20 +26,37 @@ namespace
 	constexpr int kEnemyShotInterval = 120;	// 敵1体が弾を撃つ間隔（2秒。敵が増えたので前の60より長く）
 	constexpr float kEnemyShotSpeed = 5.0f;	// 敵の弾の速さ
 
-	constexpr int kWaveMax = 5;				// このウェーブ数を数え終えたらクリア
-	constexpr int kStartWave = 1;			// 【デバッグ】何ウェーブ目から始めるか（ボスを確かめるときは 5 にする。提出前は必ず 1）
-	// 1ウェーブ分の中身の表（上から順に WAVE 1 → 5）
-	// 敵は2秒に1体出る → 30秒で最大15体なので、倒す数は15より少なくしてある
-	constexpr WaveData kWaveTable[kWaveMax] =
+	constexpr int kStartWave = 2;			// 【デバッグ】区画の中の何ウェーブ目から始めるか（1 か 2。ボスを早く見たいときは 2。提出前は必ず 1）
+
+	constexpr int kAreaMax = 5;				// 区画の数
+	constexpr int kWavePerArea = 2;			// 1つの区画の中のウェーブの数 
+	constexpr int kStartArea = 1;			// [デバッグ用]何区画目から始めるか
+
+// [区画][ウェーブ] の表。区画が進むほど、敵が多く・強くなる
+	// 倒す数, 同時の最大数, 狙撃(%), 回避(%), 設置(%)（3つ足して 100 以下。残りが普通の敵）
+	constexpr WaveData kWaveTable[kAreaMax][kWavePerArea] =
 	{
-		// 倒す数, 同時の最大数, 狙撃(%), 回避(%), 設置(%)（3つ足して 100 以下。残りが普通の敵）
-		{  5, 3,  0,  0,  0 },	// WAVE 1：練習（普通の敵だけ）
-		{  8, 4, 25,  0,  0 },	// WAVE 2：狙撃の紹介（4体に1体くらい）
-		{ 10, 5, 35, 20,  0 },	// WAVE 3：回避学習型の紹介（よけ方の記録が WAVE 1・2 でたまってから出す）
-		{ 12, 6, 35, 25, 15 },	// WAVE 4：設置型の紹介（よくいるマスに居座る。同時に1体まで）
-		{ 13, 7, 40, 30, 15 },	// WAVE 5：最終（普通の敵は 15%）
-	};
-	constexpr int kWaveTimeFrame = 1800;	// 1ウェーブで敵が出てくる時間（30秒 × 60fps）
+		{	// 区画1：練習 → 狙撃の紹介
+			{  5, 3,  0,  0,  0 },
+			{  8, 4, 25,  0,  0 },
+		},
+		{	// 区画2：回避学習型の紹介
+			{  8, 4, 30,  0,  0 },
+			{ 10, 5, 35, 20,  0 },
+		},
+		{	// 区画3：設置型の紹介
+			{ 10, 5, 35, 20,  0 },
+			{ 12, 6, 35, 25, 15 },
+		},
+		{	// 区画4
+			{ 12, 6, 35, 25, 15 },
+			{ 13, 7, 40, 30, 15 },
+		},
+		{	// 区画5：最終
+			{ 13, 7, 40, 30, 15 },
+			{ 14, 8, 40, 30, 20 },
+		},
+	};	constexpr int kWaveTimeFrame = 1800;	// 1ウェーブで敵が出てくる時間（30秒 × 60fps）
 	constexpr int kWaveBannerFrame = 120;	// 「WAVE　〇/〇」を表示する時間（2秒 × 60fps）
 	constexpr int kEnemyShotDamage = 10;		// 敵の弾が当たったときのダメージ
 
@@ -194,7 +212,7 @@ void GameScene::NormalUpdate(Input& input)
 	// このウェーブで倒した数 = 今の合計 − ウェーブが始まったときの合計（例：9 − 5 = 4体）
 	int waveKill = enemyManager_.GetKillCount() - waveStartKill_;
 	bool isTimeUp = (waveFrame_ >= kWaveTimeFrame);						// 30秒たった
-	bool isKillDone = (waveKill >= kWaveTable[wave_ - 1].killCount);	// 倒す数に届いた（表は 0 番からなので wave_ - 1）
+	bool isKillDone = (waveKill >= kWaveTable[waveArea_ - 1][wave_ - 1].killCount);	// 倒す数に届いた（表は 0 番からなので wave_ - 1）
 	bool isSpawnStop = isTimeUp || isKillDone;							// どちらか片方でも満たせば出現を止める
 
 	// 時間が来たか、倒す数に届いたら、もう敵を出さない
@@ -206,7 +224,7 @@ void GameScene::NormalUpdate(Input& input)
 	// 出現が止まっていて、しかも敵が全部いなくなったら → ウェーブ終了
 	if (isSpawnStop && enemyManager_.GetEnemyCount() == 0)
 	{
-		if (wave_ >= kWaveMax)
+		if (wave_ >= kWavePerArea)	// 区画の最後のウェーブ（WAVE 2）が終わった
 		{
 			if (!isBossWave_)
 			{
@@ -215,10 +233,26 @@ void GameScene::NormalUpdate(Input& input)
 				bossFrame_ = 0;				// 「WARNING」の表示を最初から
 				// waveFrame_ は戻さない（戻すと時間切れの判定が false に戻り、ボスを倒してもクリアにならないことがある）
 			}
-			else
+			else	// ボスの番で、敵が0体 ＝ ボスを倒した（else がないと、ボスを出した同じフレームでここも動いてしまう）
 			{
-				// ボスが倒されたら、クリア
-				isClear_ = true;	// 最後のウェーブが終わった → クリア
+				if (waveArea_ >= kAreaMax)// 最後の区画
+				{
+					isClear_ = true;	// 全部の区画が終わった → クリア
+				}
+				else
+				{
+					waveArea_++;			// 次の区画へ
+					wave_ = 1;				// ウェーブは1から
+					waveFrame_ = 0;			// 時間をリセット
+					waveStartKill_ = enemyManager_.GetKillCount();	// 今の合計を覚える（次のウェーブはここから数える）
+					isBossWave_ = false;	// ボスの番は終わり（戻さないと、次の区画でボスが出ない）
+					enemyManager_.SetWaveData(kWaveTable[waveArea_ - 1][wave_ - 1]);
+					enemyManager_.SetSpawnEnabled(true);	// また敵を出す
+					learnMap_.WaveEndDecay();	// 区画が変わっても、記録は ×0.8 で引き継ぐ
+
+				// 解析画面をゲームの上にかぶせる（ゲームはそのあいだ止まる。閉じると区画の WAVE 1 から続く）
+				controller_.PushScene(std::make_shared<AnalysisScene>(controller_));
+				}
 			}
 		}
 		else
@@ -227,7 +261,7 @@ void GameScene::NormalUpdate(Input& input)
 			waveFrame_ = 0;							// 時間をリセット
 			waveStartKill_ = enemyManager_.GetKillCount();	// 今の合計を覚える（次のウェーブはここから数える）
 			// 表は 0 番から始まるので、WAVE 2 なら kWaveTable[1] を渡す（wave_ - 1）
-			enemyManager_.SetWaveData(kWaveTable[wave_ - 1]);
+			enemyManager_.SetWaveData(kWaveTable[waveArea_ - 1][wave_ - 1]);
 			enemyManager_.SetSpawnEnabled(true);	// また敵を出す
 			learnMap_.WaveEndDecay();	// ウェーブが終わったときに、記録をまとめて薄くする
 		}
@@ -414,14 +448,14 @@ void GameScene::DrawDebugInfo()
 	int waveLeft = kWaveTimeFrame - waveFrame_;
 	if (waveLeft < 0) waveLeft = 0;
 	DrawFormatString(x, y, white, L"WAVE     : %d/%d  LEFT %.1fs%s",
-		wave_, kWaveMax, waveLeft / kFps, waveLeft == 0 ? L" (STOP)" : L"");
+		wave_, kWavePerArea, waveLeft / kFps, waveLeft == 0 ? L" (STOP)" : L"");
 	y += kDebugLineH;
 
 	// ⑩ 敵の数と倒した数
 	// 「WAVE 3/10」= このウェーブで倒した数 / 倒す数（表の値）
 	DrawFormatString(x, y, white, L"ENEMY    : %d  KILL %d  WAVE %d/%d",
 		enemyManager_.GetEnemyCount(), enemyManager_.GetKillCount(),
-		enemyManager_.GetKillCount() - waveStartKill_, kWaveTable[wave_ - 1].killCount);
+		enemyManager_.GetKillCount() - waveStartKill_, kWaveTable[waveArea_ - 1][wave_ - 1].killCount);
 	y += kDebugLineH;
 
 	// ⑪⑫ よけ方の学習（敵の弾が近いあいだは黄色。数字が大きい向きが「よけるクセ」）
@@ -571,8 +605,7 @@ void GameScene::NormalDraw()
 
 	// 学習データ（ヒートマップとマス目）は、背景のすぐ上に描く
 	learnMap_.DrawDebug();
-	// 【一旦オフ】予告（線・矢印・照準・光るマス）。戻すときは、下の行の先頭の // を消す
-//	DrawAimMarks();		// 予告（ヒートマップの上、キャラの下）
+	DrawAimMarks();		// 予告（線・矢印・照準・光るマス。ヒートマップの上、キャラの下）
 
 	player_.Draw();
 	playerShots_.Draw();	// プレイヤーの弾を全部描く
@@ -596,8 +629,8 @@ void GameScene::NormalDraw()
 	// ウェーブが始まってから少しのあいだだけ「WAVE 2/5」のように表示する
 	if (waveFrame_ < kWaveBannerFrame)
 	{
-		// %d には、うしろに書いた数が順番に入る（1つ目の %d → wave_、2つ目の %d → kWaveMax）
-		DrawFormatString(600, 300, GetColor(255, 255, 255), L"WAVE %d/%d", wave_, kWaveMax);
+		// %d には、うしろに書いた数が順番に入る（1つ目の %d → wave_、2つ目の %d → kWavePerArea）
+		DrawFormatString(600, 300, GetColor(255, 255, 255), L"WAVE %d/%d", wave_, kWavePerArea);
 	}
 	if (isGameOver_)
 	{
@@ -741,6 +774,7 @@ GameScene::GameScene(SceneController& ctrl) :
 	debugRightStick_(),
 	playFrame_(0),
 	stateFrame_(kFadeInterval),
+	waveArea_(kStartArea),	// 最初は kStartArea 区画目から（ふつうは 1）
 	wave_(kStartWave),				// 最初は kStartWave ウェーブ目から（ふつうは 1。表示「WAVE 1/○」にそのまま使える）
 	waveFrame_(0),					// まだ時間はたっていない（0 から増えていく）
 	waveStartKill_(0),				// 最初はまだ1体も倒していない
@@ -774,7 +808,7 @@ GameScene::GameScene(SceneController& ctrl) :
 	enemyManager_.SetLearnMap(&learnMap_);
 
 	// 最初のウェーブのデータを敵の管理役に渡す（表は 0 番から。kStartWave が 1 なら kWaveTable[0] = WAVE 1）
-	enemyManager_.SetWaveData(kWaveTable[kStartWave - 1]);
+	enemyManager_.SetWaveData(kWaveTable[kStartArea - 1][kStartWave - 1]);
 }
 
 GameScene::~GameScene()

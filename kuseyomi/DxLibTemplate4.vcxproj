@@ -169,6 +169,7 @@
     <ClCompile Include="Scene\TitleScene.cpp" />
     <ClCompile Include="Scene\GameScene.cpp" />
     <ClCompile Include="Scene\ResultScene.cpp" />
+    <ClCompile Include="Scene\AnalysisScene.cpp" />
     <ClCompile Include="Game\EnemySniper.cpp" />
     <ClCompile Include="Game\EnemyDodge.cpp" />
     <ClCompile Include="Game\EnemyNormal.cpp" />
@@ -197,6 +198,7 @@
     <ClInclude Include="Scene\TitleScene.h" />
     <ClInclude Include="Scene\GameScene.h" />
     <ClInclude Include="Scene\ResultScene.h" />
+    <ClInclude Include="Scene\AnalysisScene.h" />
     <ClInclude Include="Game\EnemySniper.h" />
     <ClInclude Include="Game\EnemyDodge.h" />
     <ClInclude Include="Game\EnemyNormal.h" />

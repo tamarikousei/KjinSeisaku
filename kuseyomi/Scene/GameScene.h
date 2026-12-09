@@ -35,6 +35,7 @@ private:
 	Vec2 debugRightStick_;	// 右スティックの値
 	int playFrame_;		// ゲームが始まってからのフレーム数（記録・敵の射撃・タイムに使う）
 	int stateFrame_;	// フェードや待ち時間に使うカウンタ
+	int waveArea_;			// 今何区画か
 	int wave_;			// 今何ウェーブ目か
 	int waveFrame_;		// 今のウェーブが始まってからのフレーム数
 	int waveStartKill_;	// ウェーブが始まったときの「倒した数の合計」（引き算に使う）
