@@ -13,7 +13,7 @@ namespace
 
 //大きさ43px / HP3 / 色は緑（画像がないときの四角の色。赤・青と見分けるため）/ 速さ2.0px/フレーム
 EnemyDodge::EnemyDodge(float x, float y)
-	: Enemy(x, y, 43, 3, GetColor(0, 255, 0), 2.0f)
+	: Enemy(x, y, 43, 3, GetColor(80, 255, 140), 2.0f)	// 色は緑（よけ方を読む。予告の矢印と同じ色）
 	, targetX_(x)
 	, targetY_(y)
 {

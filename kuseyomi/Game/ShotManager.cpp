@@ -5,7 +5,8 @@
 ShotManager::ShotManager(int maxNum) :
 	shots_(maxNum),
 	handle_(-1),		// SetImage が呼ばれるまでは絵なし（四角）
-	angleOffset_(0.0)
+	angleOffset_(0.0),
+	shineHandle_(-1)	// SetOrbImage が呼ばれるまでは、ふつうの弾
 {
 }
 
@@ -27,10 +28,27 @@ void ShotManager::Update()
 
 void ShotManager::Draw()
 {
+	// 丸い弾の絵がそろっていれば丸い弾、そうでなければふつうの弾（どちらかが読めなかったら、ふつうの弾で描く）
+	bool isOrb = (handle_ != -1 && shineHandle_ != -1);
 	for (auto& shot : shots_)
 	{
-		shot.Draw(handle_, angleOffset_);	// 使っていない弾は Shot::Draw の中ですぐ return する
+		// 使っていない弾は、どちらの関数の中でもすぐ return する
+		if (isOrb)
+		{
+			shot.DrawOrb(handle_, shineHandle_);
+		}
+		else
+		{
+			shot.Draw(handle_, angleOffset_);
+		}
 	}
+}
+
+void ShotManager::SetOrbImage(const std::wstring& bodyPath, const std::wstring& shinePath)
+{
+	handle_ = ImageManager::GetInstance().Load(bodyPath);	// 体はふつうの弾と同じ箱に入れる
+	shineHandle_ = ImageManager::GetInstance().Load(shinePath);
+	angleOffset_ = 0.0;	// 回さないので使わない
 }
 
 void ShotManager::SetImage(const std::wstring& path, double angleOffset)

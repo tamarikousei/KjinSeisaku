@@ -7,7 +7,7 @@
 // 「: Enemy(...)」で、親のコンストラクタに値を渡す
 //   大きさ43px（絵を1.5倍→2倍にしたので 32 → 43） / HP3 / 色は青（狙撃型の赤と見分けるため） / 速さ2.0px/フレーム
 EnemyNormal::EnemyNormal(float x, float y) :
-	Enemy(x, y, 43, 3, GetColor(0, 0, 255), 2.0f)
+	Enemy(x, y, 43, 3, GetColor(120, 200, 255), 2.0f)	// 色は水色（何も読まない）
 {
 	// 見た目は Walker（素材：Alien Takeover）。数字はコマ数（画像の幅 ÷ 48）
 	LoadAnim(EnemyAnim::Move, L"date/Enemy/Walker/walker_run.png", 6);

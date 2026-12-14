@@ -45,7 +45,8 @@ public:
 	// x, y  : 出現する位置（左上）
 	// size  : 大きさ(px)
 	// hp    : 体力
-	// color : 画像が読み込めなかったときに、代わりに四角を描く色
+	// color : 敵の種類の色（体に掛ける色・弾の色。画像が読み込めなかったときは、この色の四角を描く）
+	//         何を読んで撃つかで色を分ける：普通＝水色、狙撃（居場所）＝赤、回避（よけ方）＝緑、設置（全方向）＝オレンジ
 	Enemy(float x, float y, int size, int hp, unsigned int color, float speed);
 
 	// 親クラスのデストラクタは virtual にしておく
@@ -88,6 +89,8 @@ public:
 	// 弾を撃った直後に呼ばれる。ふだんは何もしない（ボスが「次の攻撃へ進む」のに使う）
 	// GetAimPos や GetRadialNum は const で中身を変えられないので、数字を進めるのはここでやる
 	virtual void OnShot() {}
+	// 弾の色。ふだんは敵の色と同じ（ボスは今の攻撃に合わせて変える）
+	virtual unsigned int GetShotColor() const { return color_; }
 
 	// ---- 予告（構えた瞬間に狙う場所を決めて、撃つまで見せる） ----
 	// 予告の見せ方。何も覚えない敵は None のまま。学習する敵は子クラスで上書きする
@@ -143,9 +146,13 @@ protected:
 	// 目的の位置に向かってspeed_
 	bool MoveTo(float targetX, float targetY);	// targetX, targetY まで speed_ の速さで動く。到達したら true を返す
 
-	// 横一列に並んだ画像（1コマ 48×48）を読み込んで、type のアニメとして登録する
+	// 体の絵に掛ける色（SetDrawBright に渡す）。ふだんは敵の色（ボスは怒りのときだけ赤くする）
+	virtual unsigned int GetBodyColor() const { return color_; }
+
+	// 横一列に並んだ画像（1コマ frameSize×frameSize）を読み込んで、type のアニメとして登録する
 	// 子クラスのコンストラクタで呼ぶ（例：LoadAnim(EnemyAnim::Move, L"date/Enemy/Walker/walker_run.png", 6)）
-	void LoadAnim(EnemyAnim type, const std::wstring& path, int frameNum);
+	// frameSize を省くと 48（素材の敵の大きさ）。ボスの絵は 72 なので、ボスだけ渡す
+	void LoadAnim(EnemyAnim type, const std::wstring& path, int frameNum, int frameSize = 48);
 
 private:
 	void PlayAnim(EnemyAnim type);	// アニメを切り替えて、最初のコマから流す

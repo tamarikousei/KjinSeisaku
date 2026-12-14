@@ -22,10 +22,14 @@ public:
 	void Update();	// 全部の弾を動かす
 	void Draw();	// 全部の弾を描く
 
-	// 弾の絵を決める（Init のあとに1回呼ぶ。呼ばなければ四角のまま）
+	// 弾の絵を決める（Init のあとに1回呼ぶ。呼ばなければ、色付きの丸で描く）
 	// path        : 絵のパス
 	// angleOffset : 絵の向きのずれ（絵が右向きなら 0、上向きなら π/2）
 	void SetImage(const std::wstring& path, double angleOffset);
+
+	// 丸いドット絵の弾にする（敵の弾）。体の絵に弾の色を掛けて、光の絵を上から重ねる。回さない
+	// 絵は tools/make_shots.ps1 で作る
+	void SetOrbImage(const std::wstring& bodyPath, const std::wstring& shinePath);
 
 	// 角度を指定して1発撃つ
 	// centerX, centerY : 弾の真ん中を出したい位置
@@ -47,4 +51,5 @@ private:
 	Shots_t shots_;	// 弾の入れ物（最初に maxNum 個作っておく）
 	int handle_;			// 弾の絵（-1 なら四角を描く）
 	double angleOffset_;	// 絵の向きのずれ
+	int shineHandle_;		// 丸い弾の光の絵（-1 ならふつうの弾。SetOrbImage で入る）
 };

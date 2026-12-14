@@ -8,9 +8,13 @@ public:
 	void Init();
 	void End();
 	void Update();
-	// handle      : 弾の絵（-1 なら今までどおり四角を描く）
+	// handle      : 弾の絵（-1 なら、色付きの丸＋白い芯で描く）
 	// angleOffset : 絵の向きのずれ（絵が右向きなら 0、上向きなら π/2）
 	void Draw(int handle, double angleOffset);
+	// 丸いドット絵の弾（敵の弾）を描く。回さない（ドット絵を回すとガタガタになるので）
+	// bodyHandle  : 体の絵（color_ を掛ける）
+	// shineHandle : 光の絵（色を掛けずに上から重ねる）
+	void DrawOrb(int bodyHandle, int shineHandle);
 
 	float GetX() const { return x_; }//X座標を取得する
 	float GetY() const { return y_; }//Y座標を取得する

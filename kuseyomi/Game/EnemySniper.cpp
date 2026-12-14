@@ -8,7 +8,7 @@
 
 
 	EnemySniper::EnemySniper(float x, float y) : 
-	Enemy(x, y, 43, 3, GetColor(255, 0, 0), 2.0f)	// 大きさ43px（絵を1.5倍→2倍にしたので 32 → 43）
+	Enemy(x, y, 43, 3, GetColor(255, 80, 80), 2.0f)	// 大きさ43px（絵を1.5倍→2倍にしたので 32 → 43）。色は赤（居場所を読む。予告のマスと同じ色）
 
 {
 	// 見た目は Slitherer（素材：Alien Takeover）。数字はコマ数（画像の幅 ÷ 48）

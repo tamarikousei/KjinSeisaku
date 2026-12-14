@@ -88,6 +88,19 @@ GameScene の中にも、さらに小さな状態があります。
   update_ = &GameScene::NormalUpdate;   // 「次からはこの関数を呼んでね」と入れ替える
 こうすると、if 文で「今どの状態？」と毎回聞かなくて済みます。
 
+【解析画面（AnalysisScene）】区画のボスを倒すと、ゲームの上に PushScene で積む
+  場所：GameScene::NormalUpdate（WaveEvent::NextArea のところ）、Scene/AnalysisScene.cpp
+  ・ゲームは下で止まったまま残るので、記録（learnMap_ / dodgeMap_）は「参照（&）」で渡すだけでよい（コピーしない）
+  ・解析画面のあいだは記録が変わらないので、集計はコンストラクタで1回だけする（AnalyzePlace / AnalyzeDodge）
+  ・見せるもの
+      左　：居場所のミニマップ（本物の半分の大きさ）。一番濃いマスを 1.0 として色を付ける
+            一番いた場所（画面を 3×3 に分けた1つ）を黄色い枠、一番濃いマスを白い枠で囲む
+      右上：「右下 に 38%」のように、一番いた場所と割合
+      右下：弾が近いときのよけ方（9方向）の棒グラフ。一番多い向きが黄色
+  ・最初の1秒はボタンを受けつけない（連打で一瞬で消えないように）。決定で PopScene → 次の区画の WAVE 1 から
+  ・割合は「その場所の合計 ÷ 全部の合計」なので、ウェーブの終わりの ×0.8 をしたあとでも変わらない
+  ・注意：GetColor は DxLib の初期化のあとでないと正しく動かないので、namespace の定数にはせず関数にしている
+
 
 --------------------------------------------------------------
 ■ 3. GameScene の中の流れ
@@ -100,14 +113,34 @@ GameScene の中にも、さらに小さな状態があります。
   ② player_.Update(input)     … 自機の移動・ダッシュ・照準
   ③ スローの判定              … 見切り中なら、このフレームは敵を動かすか決める
   ④ RecordPlayer()            … 【学習】自機の居場所とよけ方を記録する
-  ⑤ PlayerShoot(input)        … 自機が撃つ（弾数・リロード）
+  ⑤ gun_.Update(...)          … 自機が撃つ（弾数・リロード。中身は PlayerGun）
   ⑥ playerShots_.Update()     … 自機の弾を動かす
   ⑦ （スロー中は2回に1回だけ）
        enemyManager_.Update() … 敵を出す・動かす・やられた敵を消す
        EnemyShoot()           … 撃てる敵に撃たせる
        enemyShots_.Update()   … 敵の弾を動かす
   ⑧ CheckHit()                … 当たり判定
-  ⑨ ウェーブの流れ            … 次のウェーブ・ボス・クリアの判定
+  ⑨ waveManager_.Update(...)  … 次のウェーブ・ボス・クリアの判定（中身は WaveManager）
+                                 返ってきた WaveEvent を見て、学習を薄くする・解析画面を出す・クリアにする
+
+【GameScene の分け方】（12/14 に分けた。前は1つのファイルで約840行あった）
+  GameScene は「ゲーム中の全部を、決まった順番で呼ぶ係」にして、中身が大きいものは別のクラスにしました。
+
+  クラス        | ファイル              | 何をする
+  --------------+-----------------------+--------------------------------------------
+  WaveManager   | Game/WaveManager.cpp  | ウェーブの表、区画とウェーブの流れ、ボスを出す、
+                |                       | 「WAVE 1/2」、ボスの HP バー・「WARNING」
+  PlayerGun     | Game/PlayerGun.cpp    | 連射・弾数・リロード、弾数の表示
+  AimMarks      | Game/AimMarks.cpp     | 予告の見た目（光るマス・矢印・照準）
+  Collision     | Game/Collision.cpp    | 当たり判定（前から分けてあった）
+
+  GameScene に残したもの：学習の記録（RecordPlayer）、敵に撃たせる（EnemyShoot / ShootFrom）、
+  当たり判定の結果（見切り・ゲームオーバー）、描く順番、スローの見た目、デバッグ表示。
+
+  【WaveEvent の考え方】
+  WaveManager は「何が起きたか」を返すだけで、学習（learnMap_）や画面の切り替え（PushScene）には触りません。
+  それをするのは GameScene です。こうすると WaveManager はウェーブのことだけ知っていればよく、
+  あとで「ボスが出たら BGM を変える」なども、GameScene の switch に case を足すだけで済みます。
 
 【順番が大事な理由】
   例えば「⑧ 当たり判定」を「⑦ 敵の弾を動かす」より前にすると、
@@ -175,18 +208,31 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
 --------------------------------------------------------------
 ■ 6. ウェーブの流れ
 --------------------------------------------------------------
-場所：GameScene::NormalUpdate の「---- ウェーブの流れ ----」、kWaveTable
+場所：WaveManager::Update（Game/WaveManager.cpp）、kWaveTable
 
-【ウェーブの表】（GameScene.cpp の先頭あたりにある kWaveTable）
+【ウェーブの表】（WaveManager.cpp の先頭あたりにある kWaveTable[区画][ウェーブ]）
+  5区画 × 2ウェーブ。区画の最後のウェーブのあとに、その区画のボスが出ます（14章）。
 
-  WAVE | 倒す数 | 同時の最大 | 狙撃 | 回避 | 設置 | 普通
-  -----+--------+------------+------+------+------+------
-   1   |   5    |     3      |   0% |   0% |   0% | 100%
-   2   |   8    |     4      |  25% |   0% |   0% |  75%
-   3   |  10    |     5      |  35% |  20% |   0% |  45%
-   4   |  12    |     6      |  35% |  25% |  15% |  25%
-   5   |  13    |     7      |  40% |  30% |  15% |  15%
-  ボス |  （ボスを倒したらクリア）
+  区画-WAVE | 倒す数 | 同時の最大 | 狙撃 | 回避 | 設置 | 普通
+  ----------+--------+------------+------+------+------+------
+   1-1      |   5    |     3      |   0% |   0% |   0% | 100%
+   1-2      |   8    |     4      |  25% |   0% |   0% |  75%
+   2-1      |   8    |     4      |  30% |   0% |   0% |  70%
+   2-2      |  10    |     5      |  35% |  20% |   0% |  45%
+   3-1      |  10    |     5      |  35% |  20% |   0% |  45%
+   3-2      |  12    |     6      |  35% |  25% |  15% |  25%
+   4-1      |  12    |     6      |  35% |  25% |  15% |  25%
+   4-2      |  13    |     7      |  40% |  30% |  15% |  15%
+   5-1      |  13    |     7      |  40% |  30% |  15% |  15%
+   5-2      |  14    |     8      |  40% |  30% |  20% |  10%
+  ボス     |  各区画の最後。5区画目のボスを倒したらクリア
+
+【WaveManager::Update が返すもの】WaveEvent
+  None       … 何も起きていない
+  NextWave   … 区画の中で次のウェーブへ（GameScene は記録を ×0.8）
+  BossAppear … ボスが出た
+  NextArea   … ボスを倒して次の区画へ（GameScene は記録を ×0.8 して、解析画面を出す）
+  AllClear   … 最後のボスを倒した（GameScene はクリアにする）
 
   ウェーブが進むほど「学習する敵」が増えるように並べています。
   WAVE 1 は普通の敵だけなので、プレイヤーは学習されていることに気づきません。
@@ -362,7 +408,20 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
 ■ 12. 敵ごとの頭の中（4種類）
 --------------------------------------------------------------
 
-【普通の敵】EnemyNormal（見た目：Walker、青、HP 3）
+【色の決まり】（12/10 から）何を読んで撃ってくるかで、体と弾の色を分ける
+  普通＝水色(120,200,255)　狙撃＝赤(255,80,80)　回避＝緑(80,255,140)　設置＝オレンジ(255,170,60)
+  ・色は各敵のコンストラクタで Enemy に渡す color。体は Enemy::Draw で SetDrawBright を掛ける（GetBodyColor）
+  ・弾は GameScene::ShootFrom で enemy.GetShotColor() を渡す
+  ・ボスは体は絵の色のまま（怒りのときだけ赤）、弾は今の攻撃の色（狙撃＝赤、回避読み＝緑、全方向＝オレンジ）
+  ・敵の弾は、素材と同じ色で作った 8×8 の丸いドット絵（date/Enemy/Shot/）。2倍で描くと 16×16 ＝ 当たり判定と同じ
+      enemy_shot.png       … 体。白いところに弾の色を掛ける（ふちは暗い色なので、掛けても暗いまま）
+      enemy_shot_shine.png … 左上の光。色を掛けずに上から重ねる
+    ShotManager::SetOrbImage で2枚を渡すと、Shot::DrawOrb で描く。ドット絵は回すとガタガタになるので回さない
+    描き直すときは tools/make_shots.ps1（BOM 付きで保存すること）
+    （前の赤い弾の絵に色を掛けると、掛け算なので黒っぽくなるだけだった）
+  ・赤と緑は予告（光るマス・矢印）と同じ色にしてある。色を見れば、何を読まれたかがわかる
+
+【普通の敵】EnemyNormal（見た目：Walker、水色、HP 3）
   動き：画面のランダムな場所へ歩く → 着いたら次の場所を決める（PickTarget）
   狙う：撃つ瞬間の自機の真ん中（何も覚えない）
   役目：「ふつうの敵」がいるから、学習する敵との違いが目立ちます。
@@ -381,7 +440,7 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
   予告：自機から「よけた先」への緑の矢印（AimStyle::Lead）
   役目：「いつも同じ方向によける」クセをとがめます。
 
-【設置型】EnemyTurret（見た目：Spawn_Point、HP 6、同時に1体まで）
+【設置型】EnemyTurret（見た目：Spawn_Point、オレンジ、HP 6、同時に1体まで）
   出る場所：LearnMap::GetHottestPos ＝ 一番よくいるマス（くじではなく一番）
   動き：動かない。最初の1秒は点滅して「HOTSPOT LOCKED」（設置中は撃たない）
   撃ち方：8方向に1発ずつ。毎回スタートの角度をランダムにずらす
@@ -441,19 +500,35 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
 場所：Game/EnemyBoss.h / .cpp
 
 【ひとことで言うと】
-  ボスは「今までの敵が覚えたことを、全部使ってくる敵」です。
+  ボスは「今までの敵が覚えたことを使ってくる敵」です。
     ・狙撃型が使っていた「よくいるマス」（LearnMap）
     ・回避学習型が使っていた「よけ方のクセ」（DodgeMap）
     ・設置型が使っていた「全方向にばらまく」撃ち方
-  この3つを、撃つたびに順番に切り替えてきます。
+  区画ごとに違うボスが出て、ボスごとに使う攻撃が決まっています（12/14 から）。
   HP が半分を切ると「怒り」になり、速く・弾が多く・赤くなります。
 
-【いつ出るか】GameScene::NormalUpdate の「ウェーブの流れ」
-  WAVE 5 が終わる
-    ├ isBossWave_ が false → SpawnBoss() でボスを出して、isBossWave_ ＝ true
-    └ isBossWave_ が true（敵が0体＝ボスを倒した） → クリア
+【ボスの種類】BossType（EnemyBoss.h）と、表 kBossTable（EnemyBoss.cpp）
 
-  ボスの番のあいだも WAVE 5 の「出現を止める」がそのまま続くので、雑魚は出ません。
+  区画 | 名前          | HP  | 速さ(怒り) | 攻撃の順番
+  -----+---------------+-----+------------+------------------------------
+   1   | LOCATOR       |  40 | 2.0 (3.0)  | 狙撃だけ
+   2   | TRACKER       |  50 | 2.5 (3.5)  | 回避読みだけ
+   3   | FORTRESS      |  60 | 1.0 (1.8)  | 全方向だけ（16発、怒り18発）
+   4   | MIRROR        |  75 | 2.5 (3.5)  | 狙撃 → 回避読み → 狙撃 …
+   5   | ANALYZER CORE | 100 | 2.0 (3.5)  | 狙撃 → 回避読み → 全方向（12発、怒り18発）
+
+  ボスの調整は、この表（kBossTable）の数字を変えるだけで済みます（16章【2】の「データと処理を分ける」）。
+  絵は date/Enemy/Boss/{locator,tracker,fortress,mirror,core}_{move,attack,die}.png。
+  1コマ 72×72 で、move 8コマ・attack 8コマ・die 9コマ（描き直すときは tools/make_bosses.ps1）。
+
+【いつ出るか】WaveManager::Update
+  区画の最後のウェーブ（WAVE 2）が終わる
+    ├ isBossWave_ が false → SpawnBoss(区画の番号 − 1) でその区画のボスを出して、isBossWave_ ＝ true
+    └ isBossWave_ が true（敵が0体＝ボスを倒した） → 次の区画へ（最後の区画ならクリア）
+
+  ボスの番のあいだも、最後のウェーブの「出現を止める」がそのまま続くので、雑魚は出ません。
+  区画の数（kAreaMax）とボスの種類の数（BossType::Num）は static_assert でそろっているか確かめていて、
+  ずれているとビルドエラーになります。
 
   【注意】ボスを出したときに waveFrame_ を 0 に戻してはいけません。
   戻すと「時間切れ」が false に戻り、WAVE 5 を時間切れで終えていた場合に、
@@ -466,13 +541,15 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
    0   | Cell    | よくいるマスを狙う     | LearnMap   | マスが光る（赤）
    1   | Lead    | よけた先を狙う         | DodgeMap   | 矢印（緑）
    2   | Radial  | 全方向にばらまく       | なし       | なし
-   -   | Num     | 種類の数（＝3）        |            |
 
 【関数ごとの説明】
-● コンストラクタ
-  HP は kMaxHp（100）。見た目は Slitherer。drawScale_ を 3.0 にして大きくする（144px）。
+● コンストラクタ（x, y, type）
+  type で表の1行を選び、HP・速さ・絵を決める。最初の攻撃は「攻撃の順番」の1番目。
+  絵は1コマ 72px なので LoadAnim に 72 を渡す。drawScale_ は 2.0（72 × 2 ＝ 144px）。
+● GetMaxHp() / GetName()
+  表の HP と名前を返す。GameScene の HP バーと「WARNING」で使う。
 ● Update()
-  HP が 50 以下になったら怒る（isAngry_ ＝ true、speed_ ＝ 3.5）。
+  HP が最大の半分以下になったら怒る（isAngry_ ＝ true、speed_ ＝ 表の「怒りの速さ」）。
   MoveTo は speed_ を使って動くので、speed_ を変えるだけで速くなります。
   左端（x=100）と右端（x=1084）の間を往復します。
 ● GetAimPos()
@@ -482,10 +559,11 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
   Cell → AimStyle::Cell、Lead → AimStyle::Lead、Radial → None。
   ボス専用の予告は作らず、同じ読み方をする敵と同じ見せ方にしています。
 ● GetRadialNum()
-  Radial の番だけ 12（怒りなら 18）。それ以外は 0。
+  Radial の番だけ、表の「全方向の弾の数」（怒りなら「怒りのときの数」）。それ以外は 0。
 ● OnShot()（撃った直後に GameScene から呼ばれる）
-  ① 次の攻撃へ進む：(今の番号 ＋ 1) % 3 で 0 → 1 → 2 → 0 …
-     enum class はそのまま足し算できないので、static_cast<int> で数字にしてから足します。
+  ① 次の攻撃へ進む：patternIndex_ ＝ (patternIndex_ ＋ 1) % 順番の長さ
+     例：MIRROR（長さ2）なら 0 → 1 → 0 …、LOCATOR（長さ1）ならずっと 0。
+     attack_ は表の pattern[patternIndex_] から取り出します。
   ② 次の構えまでの時間を上書きする（ふつう 20、怒り 5）
      GameScene はふつうの敵用の 120 を入れてから OnShot を呼ぶので、
      「ResetShotTimer → OnShot」の順番でないといけません。
@@ -510,11 +588,13 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
   構えのアニメ：8コマ × 6フレーム ＝ 48フレーム（この間は shotTimer_ が止まる）
   ふだん：48 ＋ 20 ＝ 約68フレーム（約1.1秒）に1回
   怒り　：48 ＋  5 ＝ 約53フレーム（約0.9秒）に1回
-  同じ攻撃が来るのは、約3.4秒ごと（怒りなら約2.7秒ごと）
+  ANALYZER CORE で同じ攻撃が来るのは、約3.4秒ごと（怒りなら約2.7秒ごと）
 
-【画面の表示】GameScene::DrawBoss
-  ・ボスが出てから 150フレーム（2.5秒）、「WARNING : ANALYZER CORE」を点滅させる
-  ・画面の下の真ん中に HP バー（幅600px）。紫で、半分を切ったら赤
+【画面の表示】WaveManager::DrawBoss
+  ・まず敵のリストからボスを探す（IsBoss）。見つけたら static_cast で EnemyBoss として見る
+    （名前と最大 HP は EnemyBoss にしかないため。IsBoss が true なら中身は必ず EnemyBoss）
+  ・ボスが出てから 150フレーム（2.5秒）、「WARNING : （ボスの名前）」を点滅させる
+  ・画面の下の真ん中に HP バー（幅600px）。紫で、半分を切ったら赤。上にボスの名前
 
 
 --------------------------------------------------------------
@@ -523,8 +603,10 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
 
  何を変えたい？             | ファイル         | 名前
  ---------------------------+------------------+---------------------------------
- ウェーブの敵の数・割合     | GameScene.cpp    | kWaveTable
- 1ウェーブの時間            | GameScene.cpp    | kWaveTimeFrame（1800 ＝ 30秒）
+ ウェーブの敵の数・割合     | WaveManager.cpp  | kWaveTable
+ 1ウェーブの時間            | WaveManager.cpp  | kWaveTimeFrame（1800 ＝ 30秒）
+ 自機の連射・弾数・リロード | PlayerGun.cpp    | kPlayerShotInterval（8）/ kAmmoMax（12）/ kReloadFrame（90）
+ 予告の見た目               | AimMarks.cpp     | kAimMarkRadius（14）など
  敵が撃つ間隔               | GameScene.cpp    | kEnemyShotInterval（120 ＝ 2秒）
  敵の弾の速さ・ダメージ     | GameScene.cpp    | kEnemyShotSpeed（5）/ kEnemyShotDamage（10）
  敵の弾の最大数             | GameScene.cpp    | kEnemyShotMax（60）
@@ -534,12 +616,11 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
  忘れる速さ                 | LearnMap.h       | kDecayRate（0.9986）/ kWaveEndRate（0.8）
  よけ方を忘れる速さ         | DodgeMap.h       | kDecayRate（0.9986）
  回避学習型の先読みの距離   | EnemyDodge.cpp   | kLeadDist（80px）
- ボスの固さ                 | EnemyBoss.h      | kMaxHp（100）
+ ボスの HP・速さ・攻撃の順番 | EnemyBoss.cpp   | kBossTable（ボスごとに1行。14章の表）
+ ボスの全方向の弾の数       | EnemyBoss.cpp    | kBossTable の「全方向」「怒り」の列
  ボスの大きさ（当たり）     | EnemyBoss.cpp    | kSize（96）※ EnemyManager の kBossHalf も半分に合わせる
- ボスの大きさ（見た目）     | EnemyBoss.cpp    | kBossDrawScale（3.0）
- ボスの速さ                 | EnemyBoss.cpp    | kSpeed（2.0）/ kAngrySpeed（3.5）
+ ボスの大きさ（見た目）     | EnemyBoss.cpp    | kBossDrawScale（2.0。絵は1コマ 72px）
  ボスの撃つ間隔             | EnemyBoss.cpp    | kShotInterval（20）/ kAngryShotInterval（5）
- ボスの全方向の弾の数       | EnemyBoss.cpp    | kRadialNum（12）/ kAngryRadialNum（18）
  自機の速さ                 | Player.cpp       | Player::Init の speed_（4.0）
  ダッシュ                   | Player.cpp       | kDashSpeed（12）/ kDashFrame（10）/ kDashCooldown（45）
  自機の無敵時間             | Player.cpp       | kInvincibleFrame（60）
@@ -635,12 +716,14 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
 ■ 17. デバッグ用のスイッチ・一旦オフにしているもの
 --------------------------------------------------------------
   【提出前に必ず戻す】
-  ・GameScene.cpp の先頭：constexpr int kStartWave = 5;
-      → 最初から WAVE 5 で始まる（ボスの確認用）。1 に戻すこと。
+  ・WaveManager.cpp の先頭：constexpr int kStartWave = 2;（12/14 に GameScene.cpp から引っ越した）
+      → 区画の WAVE 2 から始まる（ボスと解析画面の確認用）。1 に戻すこと。
+  ・WaveManager.cpp の先頭：constexpr int kStartArea
+      → 何区画目から始めるか。1 のままにすること。
 
   【あとでやり直す予定で、一旦オフにしているもの】
-  ・予告（予測線・矢印・照準・光るマス）
-      GameScene::NormalDraw の // DrawAimMarks(); の // を消すと戻る
+  ・解析画面の居場所ミニマップ
+      AnalysisScene.cpp の kShowMap を true にすると戻る（右側の文字も元の位置に戻る）
   ・タイトルロゴ
       TitleScene.cpp の kShowLogo を true にすると戻る
   ・背景の星と惑星
@@ -651,10 +734,8 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
 ■ 18. まだやっていないこと
 --------------------------------------------------------------
   アルファ（12/25）まで：
-  ・区画制（2ウェーブ＋ボス × 5区画）。作ったら、ボスを出す場所を「区画の最後」に移す
-  ・ウェーブの合間のヒートマップ画面（「あなたはここにいました」を見せる）
+  ・解析画面の演出（走査線、数字のカウントアップなど）
   ・BGM / SE
-  ・予告を戻す
 
   余裕があれば：
   ・ボスの新しい攻撃（待ち伏せ砲台、地雷）
@@ -673,3 +754,21 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
       GameScene の OnShot の呼び出し、DrawBoss、bossFrame_、kEnemyShotMax を 40 → 60
       waveFrame_ のリセットを消すバグ直し、kStartWave（デバッグ）
       この説明書
+  12/09
+    ユーザーが書いた：区画制（kWaveTable[区画][ウェーブ]、waveArea_）、AnalysisScene の土台、予告を戻した
+  12/10
+    Claude が書いた（「この作業やって」）：解析画面の中身
+      AnalysisScene に記録を渡す、ミニマップ、よくいる場所、よけ方の棒グラフ
+      LearnMap::GetCount
+    ユーザーの希望で：解析画面のミニマップを一旦オフ（kShowMap）
+    Claude が書いた（「全部書く」を選んだ）：敵と弾の色分け
+      Enemy の GetShotColor / GetBodyColor、EnemyBoss の色
+      敵の弾を素材に合わせたドット絵に（make_shots.ps1、SetOrbImage、DrawOrb）
+  12/14
+    Claude が書いた（「区画ごとに違うボスを全部お願い」）：
+      Enemy::LoadAnim に1コマの大きさ（frameSize、省くと 48）を足した
+      EnemyBoss に BossType と表 kBossTable、GetMaxHp / GetName、patternIndex_
+      EnemyManager::SpawnBoss(BossType)、GameScene の SpawnBoss の呼び出しと DrawBoss、static_assert
+    Claude が書いた（「GameScene の分割は頼みたい」）：
+      GameScene を WaveManager（ウェーブの流れ・ボスの表示）、PlayerGun（銃）、AimMarks（予告の見た目）に分けた
+      動きは変えていない。デバッグ表示の WAVE の行だけ「区画-ウェーブ」の形にした

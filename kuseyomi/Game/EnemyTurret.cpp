@@ -19,7 +19,7 @@ namespace
 }
 
 EnemyTurret::EnemyTurret(float x, float y) :
-	Enemy(x, y, kSize, kHp, GetColor(255, 160, 0), 0.0f),	// 色はオレンジ（画像がないとき用）・速さ0（動かない）
+	Enemy(x, y, kSize, kHp, GetColor(255, 170, 60), 0.0f),	// 色はオレンジ（全方向に撃つ）・速さ0（動かない）
 	handle_(-1),
 	deployTimer_(kDeployFrame)
 {
@@ -79,10 +79,17 @@ void EnemyTurret::Draw() const
 	}
 
 	// ---- 撃つ前の光り（予告）：撃つ直前だけ、赤く明るくする ----
+	// ふだんは敵の色（オレンジ）を掛ける
 	bool isWarning = !isDying_ && deployTimer_ <= 0 && shotTimer_ <= kWarnFrame;
 	if (isWarning)
 	{
 		SetDrawBright(255, 120, 120);
+	}
+	else
+	{
+		int r, g, b;
+		GetColor2(color_, &r, &g, &b);
+		SetDrawBright(r, g, b);
 	}
 
 	SetDrawBlendMode(DX_BLENDMODE_ALPHA, alpha);

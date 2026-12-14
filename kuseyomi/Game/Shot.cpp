@@ -7,6 +7,12 @@ namespace
 {
 	constexpr int kSize = 16;	// 弾のサイズ（当たり判定。キャラを2倍にしたので 8 → 16）
 	constexpr double kDrawScale = 2.0;	// 弾の絵を何倍で描くか（自機の弾 8×8 → 16×16、敵の弾 10×4 → 20×8）
+
+	// 絵がない弾（読み込み失敗など）を丸で描くときの大きさ
+	constexpr float kGlowRadius = 12.0f;	// まわりの光の半径（当たり判定の半径 8 より少し大きい）
+	constexpr int kGlowAlpha = 90;			// まわりの光の濃さ（0〜255）
+	constexpr float kCoreRadius = 4.0f;		// 白い芯の半径
+	constexpr int kCircleDiv = 16;			// 丸を何角形で描くか（多いほどなめらか）
 }
 
 Shot::Shot():
@@ -93,8 +99,19 @@ void Shot::Draw(int handle, double angleOffset)
 
 	if (handle == -1)
 	{
-		// 絵がないとき（読み込み失敗など）は、今までどおり四角を描く
-		DrawBox(static_cast<int>(x_), static_cast<int>(y_), static_cast<int>(x_) + kSize, static_cast<int>(y_) + kSize, color_, true);
+		// 絵がないとき（読み込み失敗など）は、色付きの丸＋白い芯で描く
+		float centerX = x_ + kSize / 2.0f;
+		float centerY = y_ + kSize / 2.0f;
+
+		// ① まわりのぼんやりした光（加算で重ねると、暗い背景の上で光って見える）
+		SetDrawBlendMode(DX_BLENDMODE_ADD, kGlowAlpha);
+		DrawCircleAA(centerX, centerY, kGlowRadius, kCircleDiv, color_, true);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);	// 必ず元に戻す！
+
+		// ② 色の丸（当たり判定と同じ大きさ）
+		DrawCircleAA(centerX, centerY, kSize / 2.0f, kCircleDiv, color_, true);
+		// ③ 白い芯
+		DrawCircleAA(centerX, centerY, kCoreRadius, kCircleDiv, GetColor(255, 255, 255), true);
 		return;
 	}
 
@@ -112,6 +129,24 @@ void Shot::Draw(int handle, double angleOffset)
 		kDrawScale, angle, handle, true);
 
 	SetDrawBright(255, 255, 255);	// 元に戻す（戻さないと、このあと描くもの全部に色が付く）
+}
+
+void Shot::DrawOrb(int bodyHandle, int shineHandle)
+{
+	if (!isExist_) return;
+
+	int centerX = static_cast<int>(x_ + kSize / 2);
+	int centerY = static_cast<int>(y_ + kSize / 2);
+
+	// ① 体：敵の色を掛ける（絵の白いところが、その色になる）
+	int r, g, b;
+	GetColor2(color_, &r, &g, &b);
+	SetDrawBright(r, g, b);
+	DrawRotaGraph(centerX, centerY, kDrawScale, 0.0, bodyHandle, true);	// 角度 0.0 ＝ 回さない
+	SetDrawBright(255, 255, 255);	// 必ず元に戻す！
+
+	// ② 光：色を掛けずに重ねる（左上の明るい点。どの色の弾でも同じ光り方になる）
+	DrawRotaGraph(centerX, centerY, kDrawScale, 0.0, shineHandle, true);
 }
 
 int Shot::GetSize() const

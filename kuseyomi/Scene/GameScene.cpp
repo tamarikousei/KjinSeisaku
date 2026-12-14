@@ -1,5 +1,4 @@
 ﻿#include <DxLib.h>
-#include <cmath>
 #include <memory>
 
 #include "../Input.h"
@@ -9,11 +8,18 @@
 #include "ResultScene.h"
 #include "AnalysisScene.h"
 #include "../Game/Enemy.h"
-#include "../Game/EnemyBoss.h"	// ボスの最大 HP（EnemyBoss::kMaxHp）を HP バーに使う
+#include "../Game/AimMarks.h"
 #include "../Game/Collision.h"
-#include "../Game/WaveData.h"
 #include "../Game.h"
 #include "../Random.h"
+
+// GameScene は「ゲーム中の全部を、決まった順番で呼ぶ係」
+// 中身が大きいものは、別のクラスに分けてある（12/14 に分けた）
+//   ・ウェーブと区画の流れ、ボスの表示 … WaveManager（Game/WaveManager.cpp）
+//   ・自機の銃（弾数・リロード）       … PlayerGun（Game/PlayerGun.cpp）
+//   ・予告の見た目                     … AimMarks（Game/AimMarks.cpp）
+//   ・当たり判定                       … Collision（Game/Collision.cpp）
+// ※ デバッグ用の kStartWave / kStartArea は WaveManager.cpp の先頭に引っ越した
 
 namespace
 {
@@ -21,51 +27,9 @@ namespace
 	constexpr int kEnemyShotMax = 60;		// 敵の弾の最大数（ボスが怒ると1回に18発撃つので、40 から増やした）
 	constexpr int kPlayerShotDamage = 1;	// プレイヤーの弾が敵に当たったときのダメージ
 
-	constexpr float kShotSpeed = 8.0f;		// プレイヤーの弾の速さ
-
 	constexpr int kEnemyShotInterval = 120;	// 敵1体が弾を撃つ間隔（2秒。敵が増えたので前の60より長く）
 	constexpr float kEnemyShotSpeed = 5.0f;	// 敵の弾の速さ
-
-	constexpr int kStartWave = 2;			// 【デバッグ】区画の中の何ウェーブ目から始めるか（1 か 2。ボスを早く見たいときは 2。提出前は必ず 1）
-
-	constexpr int kAreaMax = 5;				// 区画の数
-	constexpr int kWavePerArea = 2;			// 1つの区画の中のウェーブの数 
-	constexpr int kStartArea = 1;			// [デバッグ用]何区画目から始めるか
-
-// [区画][ウェーブ] の表。区画が進むほど、敵が多く・強くなる
-	// 倒す数, 同時の最大数, 狙撃(%), 回避(%), 設置(%)（3つ足して 100 以下。残りが普通の敵）
-	constexpr WaveData kWaveTable[kAreaMax][kWavePerArea] =
-	{
-		{	// 区画1：練習 → 狙撃の紹介
-			{  5, 3,  0,  0,  0 },
-			{  8, 4, 25,  0,  0 },
-		},
-		{	// 区画2：回避学習型の紹介
-			{  8, 4, 30,  0,  0 },
-			{ 10, 5, 35, 20,  0 },
-		},
-		{	// 区画3：設置型の紹介
-			{ 10, 5, 35, 20,  0 },
-			{ 12, 6, 35, 25, 15 },
-		},
-		{	// 区画4
-			{ 12, 6, 35, 25, 15 },
-			{ 13, 7, 40, 30, 15 },
-		},
-		{	// 区画5：最終
-			{ 13, 7, 40, 30, 15 },
-			{ 14, 8, 40, 30, 20 },
-		},
-	};	constexpr int kWaveTimeFrame = 1800;	// 1ウェーブで敵が出てくる時間（30秒 × 60fps）
-	constexpr int kWaveBannerFrame = 120;	// 「WAVE　〇/〇」を表示する時間（2秒 × 60fps）
 	constexpr int kEnemyShotDamage = 10;		// 敵の弾が当たったときのダメージ
-
-	// ---- ボス ----
-	constexpr int kBossBannerFrame = 150;	// ボスが出たときに「WARNING」を出しておく時間（2.5秒）
-	constexpr int kBossBarW = 600;			// ボスの HP バーの幅
-	constexpr int kBossBarH = 14;			// ボスの HP バーの高さ
-	constexpr int kBossBarX = (Game::kScreenWidth - kBossBarW) / 2;	// 左端（画面の真ん中にそろえる。(1280 - 600) / 2 = 340）
-	constexpr int kBossBarY = Game::kScreenHeight - 34;				// 上端（画面の下。ボスは上にいるので、絵とかぶらないように）
 
 	constexpr int kRecordInterval = 6;		// 学習：記録する間隔（60fps × 0.1秒 = 6フレーム）
 	constexpr float kDodgeNearDist = 150.0f;	// よけ方の学習：敵の弾がこの距離（px）より近いときだけ記録する（弾の速さ 5px なら約0.5秒で届く距離）
@@ -78,36 +42,6 @@ namespace
 	constexpr int kJustTextFrame = 45;		// 見切りの文字を出しておくフレーム数
 	constexpr int kJustTextSize = 24;		// 見切りの文字の大きさ（英語で長いので 32 より小さめ。横幅 約200px）
 
-	// ---- 予告（学習する敵が構えた瞬間に「ここを狙っている」を見せる） ----
-	constexpr float kAimMarkRadius = 14.0f;	// 照準マークの円の半径
-	constexpr float kAimPulseSpeed = 0.3f;	// 照準の点滅の速さ（大きいほど速い）
-	constexpr int kAimLineAlpha = 90;		// 敵から照準への線の濃さ
-	constexpr float kArrowHeadSize = 12.0f;	// 回避学習型の矢印の、先っぽの三角の大きさ
-
-	// 矢印を描く（x1, y1 → x2, y2。先っぽに三角を付ける）
-	void DrawArrow(float x1, float y1, float x2, float y2, unsigned int color)
-	{
-		float dx = x2 - x1;
-		float dy = y2 - y1;
-		float len = sqrtf(dx * dx + dy * dy);
-		if (len < 1.0f) return;	// ほとんど長さがない（＝「止まる」を読まれた）ときは描かない
-
-		// 向き（長さ1）と、それに直角な向き
-		float nx = dx / len;
-		float ny = dy / len;
-		float px = -ny;
-		float py = nx;
-
-		DrawLineAA(x1, y1, x2, y2, color, 3.0f);	// 棒
-		// 先っぽの三角（矢の先から少し戻ったところを、左右に広げる）
-		float baseX = x2 - nx * kArrowHeadSize;
-		float baseY = y2 - ny * kArrowHeadSize;
-		DrawTriangleAA(x2, y2,
-			baseX + px * kArrowHeadSize * 0.6f, baseY + py * kArrowHeadSize * 0.6f,
-			baseX - px * kArrowHeadSize * 0.6f, baseY - py * kArrowHeadSize * 0.6f,
-			color, true);
-	}
-
 	constexpr int kFadeInterval = 30;		// フェードにかけるフレーム数
 	constexpr int kEndWaitFrame = 60;		// 決着してからフェードアウトを始めるまでの待ち時間
 	// ---- デバッグ用のスイッチ（Debug ビルドだけ true、Release ビルドでは自動で false） ----
@@ -119,21 +53,6 @@ namespace
 	constexpr bool kIsDebugBuild = false;	// Release ビルド（提出用）
 #endif
 	constexpr bool kDebugInvincible = kIsDebugBuild;	// デバッグ用：無敵モード（※今はまだどこからも使われていない）
-
-	// プレイヤーが次に撃てるまでのフレーム数（8 で 1秒に7.5発）
-	// 前は 5（1秒に12発）で速すぎたので遅くした。12発を撃ち切るのに 約1.6秒
-	constexpr int kPlayerShotInterval = 8;
-
-	// ---- 弾数と自動リロード（連打だけで勝てないようにする） ----
-	constexpr int kAmmoMax = 12;			// 1回のリロードで撃てる弾の数（連射なら約1.6秒で撃ち切る）
-	constexpr int kReloadFrame = 90;		// 撃ち切ってから、また撃てるまでのフレーム数（1.5秒 × 60fps）
-
-	// 弾数の表示（HPバーのすぐ下）
-	constexpr int kAmmoX = 10;				// 左端
-	constexpr int kAmmoY = 32;				// 上端（HPバーは y=10〜26）
-	constexpr int kAmmoW = 14;				// 弾1発ぶんの四角の幅
-	constexpr int kAmmoH = 14;				// 弾1発ぶんの四角の高さ
-	constexpr int kAmmoGap = 6;				// 四角と四角のすき間
 
 	// ---- デバッグ情報の表示（画面右上） ----
 	constexpr bool kDebugInfo = kIsDebugBuild;	// 右上にいろいろな数字を出すか（Debug ビルドだけ出る。Release では自動で消える）
@@ -193,7 +112,7 @@ void GameScene::NormalUpdate(Input& input)
 	debugRightStick_ = input.GetRightStick();
 
 	RecordPlayer();
-	PlayerShoot(input);
+	gun_.Update(input, player_, playerShots_);	// 押していたら撃つ（弾数・リロードも gun_ の中）
 	playerShots_.Update();	// プレイヤーの弾を全部動かす
 
 	if (isEnemyFrame)
@@ -205,66 +124,26 @@ void GameScene::NormalUpdate(Input& input)
 
 	CheckHit();
 
-	// ---- ウェーブの流れ ----
-	waveFrame_++;	// 今のウェーブの経過時間を1フレーム進める
-	if (isBossWave_) bossFrame_++;	// ボスが出てからの時間（「WARNING」の表示に使う）
-
-	// このウェーブで倒した数 = 今の合計 − ウェーブが始まったときの合計（例：9 − 5 = 4体）
-	int waveKill = enemyManager_.GetKillCount() - waveStartKill_;
-	bool isTimeUp = (waveFrame_ >= kWaveTimeFrame);						// 30秒たった
-	bool isKillDone = (waveKill >= kWaveTable[waveArea_ - 1][wave_ - 1].killCount);	// 倒す数に届いた（表は 0 番からなので wave_ - 1）
-	bool isSpawnStop = isTimeUp || isKillDone;							// どちらか片方でも満たせば出現を止める
-
-	// 時間が来たか、倒す数に届いたら、もう敵を出さない
-	if (isSpawnStop)
+	// ---- ウェーブの流れ（中身は WaveManager。ここでは「起きたこと」に合わせて動くだけ） ----
+	switch (waveManager_.Update(enemyManager_))
 	{
-		enemyManager_.SetSpawnEnabled(false);
-	}
+	case WaveEvent::NextWave:
+		learnMap_.WaveEndDecay();	// ウェーブが終わったときに、記録をまとめて薄くする
+		break;
 
-	// 出現が止まっていて、しかも敵が全部いなくなったら → ウェーブ終了
-	if (isSpawnStop && enemyManager_.GetEnemyCount() == 0)
-	{
-		if (wave_ >= kWavePerArea)	// 区画の最後のウェーブ（WAVE 2）が終わった
-		{
-			if (!isBossWave_)
-			{
-				enemyManager_.SpawnBoss();	// ボスを1体出す
-				isBossWave_ = true;			// ボスの番になった
-				bossFrame_ = 0;				// 「WARNING」の表示を最初から
-				// waveFrame_ は戻さない（戻すと時間切れの判定が false に戻り、ボスを倒してもクリアにならないことがある）
-			}
-			else	// ボスの番で、敵が0体 ＝ ボスを倒した（else がないと、ボスを出した同じフレームでここも動いてしまう）
-			{
-				if (waveArea_ >= kAreaMax)// 最後の区画
-				{
-					isClear_ = true;	// 全部の区画が終わった → クリア
-				}
-				else
-				{
-					waveArea_++;			// 次の区画へ
-					wave_ = 1;				// ウェーブは1から
-					waveFrame_ = 0;			// 時間をリセット
-					waveStartKill_ = enemyManager_.GetKillCount();	// 今の合計を覚える（次のウェーブはここから数える）
-					isBossWave_ = false;	// ボスの番は終わり（戻さないと、次の区画でボスが出ない）
-					enemyManager_.SetWaveData(kWaveTable[waveArea_ - 1][wave_ - 1]);
-					enemyManager_.SetSpawnEnabled(true);	// また敵を出す
-					learnMap_.WaveEndDecay();	// 区画が変わっても、記録は ×0.8 で引き継ぐ
+	case WaveEvent::NextArea:
+		learnMap_.WaveEndDecay();	// 区画が変わっても、記録は ×0.8 で引き継ぐ
+		// 解析画面をゲームの上にかぶせる（ゲームはそのあいだ止まる。閉じると区画の WAVE 1 から続く）
+		// GetArea() はもう次の区画になっているので、終わった区画は GetArea() - 1
+		controller_.PushScene(std::make_shared<AnalysisScene>(controller_, waveManager_.GetArea() - 1, learnMap_, dodgeMap_));
+		break;
 
-				// 解析画面をゲームの上にかぶせる（ゲームはそのあいだ止まる。閉じると区画の WAVE 1 から続く）
-				controller_.PushScene(std::make_shared<AnalysisScene>(controller_));
-				}
-			}
-		}
-		else
-		{
-			wave_++;								// 次のウェーブへ
-			waveFrame_ = 0;							// 時間をリセット
-			waveStartKill_ = enemyManager_.GetKillCount();	// 今の合計を覚える（次のウェーブはここから数える）
-			// 表は 0 番から始まるので、WAVE 2 なら kWaveTable[1] を渡す（wave_ - 1）
-			enemyManager_.SetWaveData(kWaveTable[waveArea_ - 1][wave_ - 1]);
-			enemyManager_.SetSpawnEnabled(true);	// また敵を出す
-			learnMap_.WaveEndDecay();	// ウェーブが終わったときに、記録をまとめて薄くする
-		}
+	case WaveEvent::AllClear:
+		isClear_ = true;	// 全部の区画が終わった → クリア
+		break;
+
+	default:	// None・BossAppear（ボスを出すのは WaveManager がやっている）
+		break;
 	}
 
 	// 決着がついたら「少し待つ」状態へ
@@ -342,46 +221,175 @@ bool GameScene::IsEnemyShotNear() const
 		if (dx * dx + dy * dy < kDodgeNearDist * kDodgeNearDist)
 		{
 			return true;	// 近くにある
-		}	
+		}
 	}
 	return false;	// 近くにない
 }
 
-void GameScene::PlayerShoot(Input& input)
+void GameScene::EnemyShoot()
 {
-	// クールタイムを1減らす（0 より小さくはしない）
-	if (shotCooldown_ > 0)
-	{
-		shotCooldown_--;
-	}
+	float playerCenterX = player_.GetX() + player_.GetSize() / 2.0f;
+	float playerCenterY = player_.GetY() + player_.GetSize() / 2.0f;
 
-	// リロード中：残り時間を1減らし、0 になったら弾を満タンに戻す。リロード中は撃てない
-	if (reloadFrame_ > 0)
+	// 敵が狙う場所を決めるための情報（自機の真ん中・場所の学習・よけ方の学習）
+	AimInfo info = { playerCenterX, playerCenterY, learnMap_, dodgeMap_ };
+
+	// 全部の敵を見て、撃てる敵（攻撃アニメが発射のコマまで来た敵）にだけ撃たせる
+	for (auto& enemy : enemyManager_.GetEnemies())
 	{
-		reloadFrame_--;
-		if (reloadFrame_ == 0)
+		bool isAiming = enemy->IsAttacking() && !enemy->IsDying();	// 構えている最中か
+
+		// 構えていない（被弾で構えが中断された・やられ中など）なら、覚えた狙いは忘れる
+		if (!isAiming)
 		{
-			ammo_ = kAmmoMax;
+			enemy->ClearAim();
+		}
+
+		// 予告：学習する敵は、構えた瞬間に狙う場所を決めて覚える（撃つまで AimMarks で見せる）
+		// 「まだ覚えていない」かつ「この構えでまだ撃っていない」ときだけ（撃ったあとに決め直さないように）
+		if (isAiming && enemy->GetAimStyle() != AimStyle::None
+			&& !enemy->HasAim() && !enemy->HasFiredThisAttack())
+		{
+			float aimX, aimY;
+			enemy->GetAimPos(info, aimX, aimY);
+			enemy->LockAim(aimX, aimY, playerCenterX, playerCenterY);
+		}
+
+		// 構えている間は、狙う方を向かせる（予告があれば狙う場所、なければ自機）
+		if (isAiming)
+		{
+			enemy->FaceTo(enemy->HasAim() ? enemy->GetAimX() : playerCenterX);
+		}
+
+		if (!enemy->IsReadyToShoot()) continue;
+
+		ShootFrom(*enemy, info);
+		enemy->ResetShotTimer(kEnemyShotInterval);	// 次に撃てるまで待たせる
+		enemy->ClearAim();	// 撃ったので予告を消す
+		enemy->OnShot();	// 撃ったことを敵に知らせる（ボスはここで次の攻撃に進む。ResetShotTimer より後に呼ぶ）
+	}
+}
+
+void GameScene::ShootFrom(const Enemy& enemy, const AimInfo& info)
+{
+	// 敵の真ん中から撃つ
+	float centerX = enemy.GetX() + enemy.GetSize() / 2.0f;
+	float centerY = enemy.GetY() + enemy.GetSize() / 2.0f;
+
+	// 全方向に撃つ敵（設置型）：まわりに同じ間隔で1発ずつ撃つ
+	int radialNum = enemy.GetRadialNum();
+	if (radialNum > 0)
+	{
+		float step = DX_PI_F * 2.0f / radialNum;	// 1発ごとの角度の間（8発なら 45度）
+		// 毎回同じ向きだと「弾が来ないすき間」が決まってしまうので、スタートの角度をランダムにずらす
+		float start = Random::Float(0.0f, step);
+		for (int i = 0; i < radialNum; i++)
+		{
+			enemyShots_.FireAngle(centerX, centerY, start + step * i, kEnemyShotSpeed, enemy.GetShotColor());
 		}
 		return;
 	}
 
-	if (shotCooldown_ > 0) return;				// まだ待ち中なら撃たない
-	if (!input.IsPressed("shot")) return;		// 押している間ずっと撃てる（押しっぱなしで連射）
-
-	// 銃口から撃つ（弾の大きさのずらしは ShotManager がやってくれる）
-	float centerX, centerY;
-	player_.GetMuzzlePos(centerX, centerY);
-
-	// 撃てたときだけ、次に撃てるまで待たせる（弾が全部使用中なら次のフレームでまた試す）
-	if (playerShots_.FireAngle(centerX, centerY, player_.GetAngle(), kShotSpeed, GetColor(255, 255, 0)))
+	// 狙う場所（真ん中）
+	// 予告で覚えた場所があればそこへ（予告と違う場所に撃つと、読み合いにならないため）
+	// なければ、敵に「どこ狙う？」と今聞く（普通の敵は、撃つ瞬間の自機を狙う）
+	float aimX, aimY;
+	if (enemy.HasAim())
 	{
-		shotCooldown_ = kPlayerShotInterval;
-		ammo_--;					// 1発使った
-		if (ammo_ <= 0)
-		{
-			reloadFrame_ = kReloadFrame;	// 撃ち切ったら自動でリロード開始
-		}
+		aimX = enemy.GetAimX();
+		aimY = enemy.GetAimY();
+	}
+	else
+	{
+		enemy.GetAimPos(info, aimX, aimY);
+	}
+
+	// 真ん中どうしを渡せば、弾の大きさのずらしは ShotManager がやってくれる
+	// 色は敵の種類の色（何を読んで撃ってきたかが、弾の色でわかる）
+	enemyShots_.FireTo(centerX, centerY, aimX, aimY, kEnemyShotSpeed, enemy.GetShotColor());
+}
+
+void GameScene::CheckHit()
+{
+	// ---- 当たり判定A：プレイヤーの弾 → 敵 ----
+	Collision::CheckShotsToEnemies(playerShots_, enemyManager_, kPlayerShotDamage);
+
+	// ---- 当たり判定B：敵の弾 → プレイヤー ----
+	bool isJustDodge = Collision::CheckShotsToPlayer(enemyShots_, player_, kEnemyShotDamage);
+
+	// 見切り：ダッシュで敵の弾をすり抜けたら、スローを始める（1回のダッシュで1回だけ）
+	if (isJustDodge && !isJustDodgeUsed_)
+	{
+		slowFrame_ = kSlowFrame;
+		isJustDodgeUsed_ = true;
+	}
+
+	// 当たり判定のあとで、プレイヤーがやられていたらゲームオーバー
+	if (!player_.IsExist())
+	{
+		isGameOver_ = true;
+	}
+}
+
+// ================ Draw ================
+
+void GameScene::NormalDraw()
+{
+	// 背景（紺色 ＋ 星空 ＋ 惑星）。一番最初に描く
+	background_.Draw();
+
+	// 学習データ（ヒートマップとマス目）は、背景のすぐ上に描く
+	learnMap_.DrawDebug();
+	AimMarks::Draw(enemyManager_.GetEnemies(), playFrame_);	// 予告（線・矢印・照準・光るマス。ヒートマップの上、キャラの下）
+
+	player_.Draw();
+	playerShots_.Draw();	// プレイヤーの弾を全部描く
+
+	enemyManager_.Draw();
+	enemyShots_.Draw();		// 敵の弾を全部描く
+
+	DrawSlowEffect();	// 見切りのスロー中の見た目（キャラの上、HP などの表示の下）
+
+
+	DrawBox(10,10,250,26,GetColor(80,80,80),true);
+	int hpWidth = 240*player_.GetHP()/player_.GetMaxHp();
+	DrawBox(10,10,10+hpWidth,26,GetColor(0,255,0),true);
+	gun_.Draw();		// 残りの弾数（HPバーの下）
+	waveManager_.Draw(enemyManager_);	// 「WAVE 1/2」と、ボスの番ならボスの HP バー・「WARNING」
+	DrawDebugInfo();	// デバッグ情報（右上。kDebugInfo が false なら何も描かない）
+
+	if (isGameOver_)
+	{
+		DrawString(580, 340, L"GAME OVER", GetColor(255, 0, 0));
+	}
+	if (isClear_)
+	{
+		DrawString(600, 340, L"CLEAR!", GetColor(255, 255, 0));
+	}
+}
+
+void GameScene::DrawSlowEffect()
+{
+	if (slowFrame_ <= 0) return;
+
+	// 画面全体を青くする（始まった瞬間が一番濃く、スローが終わるにつれて薄くなる）
+	int alpha = kSlowTintAlpha * slowFrame_ / kSlowFrame;
+	SetDrawBlendMode(DX_BLENDMODE_ALPHA, alpha);
+	DrawBox(0, 0, Game::kScreenWidth, Game::kScreenHeight, GetColor(80, 140, 255), true);
+	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+
+	// 始まってから kJustTextFrame の間だけ、自機の上に「PREDICTION FAILED」を出す
+	int elapsed = kSlowFrame - slowFrame_;	// スローが始まってからのフレーム数
+	if (elapsed < kJustTextFrame)
+	{
+		int oldSize = GetFontSize();	// 元の文字の大きさを覚えておく
+		SetFontSize(kJustTextSize);
+		const wchar_t* text = kJustText;
+		int textW = GetDrawStringWidth(text, static_cast<int>(wcslen(text)));
+		int x = static_cast<int>(player_.GetX() + player_.GetSize() / 2.0f) - textW / 2;	// 自機の真上の真ん中
+		int y = static_cast<int>(player_.GetY()) - 70;
+		DrawString(x, y, text, GetColor(150, 230, 255));
+		SetFontSize(oldSize);	// 必ず元に戻す！（戻さないと、ほかの文字も大きくなる）
 	}
 }
 
@@ -429,13 +437,13 @@ void GameScene::DrawDebugInfo()
 	y += kDebugLineH;
 
 	// ⑦ 弾数（リロード中なら残り秒も）
-	if (reloadFrame_ > 0)
+	if (gun_.GetReloadFrame() > 0)
 	{
-		DrawFormatString(x, y, yellow, L"AMMO     : RELOAD %.1fs", reloadFrame_ / kFps);
+		DrawFormatString(x, y, yellow, L"AMMO     : RELOAD %.1fs", gun_.GetReloadFrame() / kFps);
 	}
 	else
 	{
-		DrawFormatString(x, y, white, L"AMMO     : %d/%d", ammo_, kAmmoMax);
+		DrawFormatString(x, y, white, L"AMMO     : %d/%d", gun_.GetAmmo(), PlayerGun::kAmmoMax);
 	}
 	y += kDebugLineH;
 
@@ -445,17 +453,17 @@ void GameScene::DrawDebugInfo()
 	y += kDebugLineH;
 
 	// ⑨ ウェーブ（残り時間。0 になったら敵が出なくなり、全滅でつぎのウェーブ）
-	int waveLeft = kWaveTimeFrame - waveFrame_;
-	if (waveLeft < 0) waveLeft = 0;
-	DrawFormatString(x, y, white, L"WAVE     : %d/%d  LEFT %.1fs%s",
-		wave_, kWavePerArea, waveLeft / kFps, waveLeft == 0 ? L" (STOP)" : L"");
+	int waveLeft = waveManager_.GetWaveLeftFrame();
+	DrawFormatString(x, y, white, L"WAVE     : %d-%d/%d  LEFT %.1fs%s",
+		waveManager_.GetArea(), waveManager_.GetWave(), WaveManager::kWavePerArea,
+		waveLeft / kFps, waveLeft == 0 ? L" (STOP)" : L"");
 	y += kDebugLineH;
 
 	// ⑩ 敵の数と倒した数
 	// 「WAVE 3/10」= このウェーブで倒した数 / 倒す数（表の値）
 	DrawFormatString(x, y, white, L"ENEMY    : %d  KILL %d  WAVE %d/%d",
 		enemyManager_.GetEnemyCount(), enemyManager_.GetKillCount(),
-		enemyManager_.GetKillCount() - waveStartKill_, kWaveTable[waveArea_ - 1][wave_ - 1].killCount);
+		waveManager_.GetWaveKill(enemyManager_), waveManager_.GetKillTarget());
 	y += kDebugLineH;
 
 	// ⑪⑫ よけ方の学習（敵の弾が近いあいだは黄色。数字が大きい向きが「よけるクセ」）
@@ -467,288 +475,6 @@ void GameScene::DrawDebugInfo()
 	DrawFormatString(x, y, dodgeColor, L"           L%.0f UL%.0f U%.0f UR%.0f STOP%.0f",
 		dodgeMap_.GetCount(4), dodgeMap_.GetCount(5), dodgeMap_.GetCount(6), dodgeMap_.GetCount(7),
 		dodgeMap_.GetCount(DodgeMap::kStopIndex));
-}
-
-void GameScene::DrawAmmo()
-{
-	if (reloadFrame_ > 0)
-	{
-		// リロード中：弾12発ぶんの幅のゲージが、だんだん黄色でうまっていく
-		int fullW = kAmmoMax * (kAmmoW + kAmmoGap) - kAmmoGap;	// 四角12個ぶんの幅
-		int doneW = fullW * (kReloadFrame - reloadFrame_) / kReloadFrame;	// たまった割合（0 → fullW）
-		DrawBox(kAmmoX, kAmmoY, kAmmoX + fullW, kAmmoY + kAmmoH, GetColor(80, 80, 80), true);
-		DrawBox(kAmmoX, kAmmoY, kAmmoX + doneW, kAmmoY + kAmmoH, GetColor(255, 255, 0), true);
-		DrawString(kAmmoX + fullW + 8, kAmmoY, L"RELOAD", GetColor(255, 255, 0));
-		return;
-	}
-
-	// ふだん：残っている弾は黄色、使った弾は灰色の四角で並べる
-	for (int i = 0; i < kAmmoMax; ++i)
-	{
-		int left = kAmmoX + i * (kAmmoW + kAmmoGap);	// i 個目の四角の左端
-		unsigned int color = (i < ammo_) ? GetColor(255, 255, 0) : GetColor(80, 80, 80);
-		DrawBox(left, kAmmoY, left + kAmmoW, kAmmoY + kAmmoH, color, true);
-	}
-}
-
-void GameScene::EnemyShoot()
-{
-	float playerCenterX = player_.GetX() + player_.GetSize() / 2.0f;
-	float playerCenterY = player_.GetY() + player_.GetSize() / 2.0f;
-
-	// 敵が狙う場所を決めるための情報（自機の真ん中・場所の学習・よけ方の学習）
-	AimInfo info = { playerCenterX, playerCenterY, learnMap_, dodgeMap_ };
-
-	// 全部の敵を見て、撃てる敵（攻撃アニメが発射のコマまで来た敵）にだけ撃たせる
-	for (auto& enemy : enemyManager_.GetEnemies())
-	{
-		bool isAiming = enemy->IsAttacking() && !enemy->IsDying();	// 構えている最中か
-
-		// 構えていない（被弾で構えが中断された・やられ中など）なら、覚えた狙いは忘れる
-		if (!isAiming)
-		{
-			enemy->ClearAim();
-		}
-
-		// 予告：学習する敵は、構えた瞬間に狙う場所を決めて覚える（撃つまで DrawAimMarks で見せる）
-		// 「まだ覚えていない」かつ「この構えでまだ撃っていない」ときだけ（撃ったあとに決め直さないように）
-		if (isAiming && enemy->GetAimStyle() != AimStyle::None
-			&& !enemy->HasAim() && !enemy->HasFiredThisAttack())
-		{
-			float aimX, aimY;
-			enemy->GetAimPos(info, aimX, aimY);
-			enemy->LockAim(aimX, aimY, playerCenterX, playerCenterY);
-		}
-
-		// 構えている間は、狙う方を向かせる（予告があれば狙う場所、なければ自機）
-		if (isAiming)
-		{
-			enemy->FaceTo(enemy->HasAim() ? enemy->GetAimX() : playerCenterX);
-		}
-
-		if (!enemy->IsReadyToShoot()) continue;
-
-		ShootFrom(*enemy, info);
-		enemy->ResetShotTimer(kEnemyShotInterval);	// 次に撃てるまで待たせる
-		enemy->ClearAim();	// 撃ったので予告を消す
-		enemy->OnShot();	// 撃ったことを敵に知らせる（ボスはここで次の攻撃に進む。ResetShotTimer より後に呼ぶ）
-	}
-}
-
-void GameScene::ShootFrom(const Enemy& enemy, const AimInfo& info)
-{
-	// 敵の真ん中から撃つ
-	float centerX = enemy.GetX() + enemy.GetSize() / 2.0f;
-	float centerY = enemy.GetY() + enemy.GetSize() / 2.0f;
-
-	// 全方向に撃つ敵（設置型）：まわりに同じ間隔で1発ずつ撃つ
-	int radialNum = enemy.GetRadialNum();
-	if (radialNum > 0)
-	{
-		float step = DX_PI_F * 2.0f / radialNum;	// 1発ごとの角度の間（8発なら 45度）
-		// 毎回同じ向きだと「弾が来ないすき間」が決まってしまうので、スタートの角度をランダムにずらす
-		float start = Random::Float(0.0f, step);
-		for (int i = 0; i < radialNum; i++)
-		{
-			enemyShots_.FireAngle(centerX, centerY, start + step * i, kEnemyShotSpeed, GetColor(255, 255, 255));
-		}
-		return;
-	}
-
-	// 狙う場所（真ん中）
-	// 予告で覚えた場所があればそこへ（予告と違う場所に撃つと、読み合いにならないため）
-	// なければ、敵に「どこ狙う？」と今聞く（普通の敵は、撃つ瞬間の自機を狙う）
-	float aimX, aimY;
-	if (enemy.HasAim())
-	{
-		aimX = enemy.GetAimX();
-		aimY = enemy.GetAimY();
-	}
-	else
-	{
-		enemy.GetAimPos(info, aimX, aimY);
-	}
-
-	// 真ん中どうしを渡せば、弾の大きさのずらしは ShotManager がやってくれる
-	// 色は白＝「絵の色をそのまま使う」（敵の弾の絵はもともと赤いので、色を掛けない）
-	enemyShots_.FireTo(centerX, centerY, aimX, aimY, kEnemyShotSpeed, GetColor(255, 255, 255));
-}
-
-void GameScene::CheckHit()
-{
-	// ---- 当たり判定A：プレイヤーの弾 → 敵 ----
-	Collision::CheckShotsToEnemies(playerShots_, enemyManager_, kPlayerShotDamage);
-
-	// ---- 当たり判定B：敵の弾 → プレイヤー ----
-	bool isJustDodge = Collision::CheckShotsToPlayer(enemyShots_, player_, kEnemyShotDamage);
-
-	// 見切り：ダッシュで敵の弾をすり抜けたら、スローを始める（1回のダッシュで1回だけ）
-	if (isJustDodge && !isJustDodgeUsed_)
-	{
-		slowFrame_ = kSlowFrame;
-		isJustDodgeUsed_ = true;
-	}
-
-	// 当たり判定のあとで、プレイヤーがやられていたらゲームオーバー
-	if (!player_.IsExist())
-	{
-		isGameOver_ = true;
-	}
-}
-
-// ================ Draw ================
-
-void GameScene::NormalDraw()
-{
-	// 背景（紺色 ＋ 星空 ＋ 惑星）。一番最初に描く
-	background_.Draw();
-
-	// 学習データ（ヒートマップとマス目）は、背景のすぐ上に描く
-	learnMap_.DrawDebug();
-	DrawAimMarks();		// 予告（線・矢印・照準・光るマス。ヒートマップの上、キャラの下）
-
-	player_.Draw();
-	playerShots_.Draw();	// プレイヤーの弾を全部描く
-
-	enemyManager_.Draw();
-	enemyShots_.Draw();		// 敵の弾を全部描く
-
-	DrawSlowEffect();	// 見切りのスロー中の見た目（キャラの上、HP などの表示の下）
-
-
-	DrawBox(10,10,250,26,GetColor(80,80,80),true);
-	int hpWidth = 240*player_.GetHP()/player_.GetMaxHp();
-	DrawBox(10,10,10+hpWidth,26,GetColor(0,255,0),true);
-	DrawAmmo();		// 残りの弾数（HPバーの下）
-	DrawBoss();		// ボスの HP バーと「WARNING」（ボスの番だけ）
-	DrawDebugInfo();	// デバッグ情報（右上。kDebugInfo が false なら何も描かない）
-//	DrawString(0, 0, L"GameScene", GetColor(255, 255, 255));
-//	DrawFormatString(0, 16, GetColor(255, 255, 255), L"FRAME:%d", playFrame_);
-//	DrawFormatString(0, 32, GetColor(255, 255, 255), L"倒した数:%d / %d",
-//		enemyManager_.GetKillCount(), kClearKillCount);
-	// ウェーブが始まってから少しのあいだだけ「WAVE 2/5」のように表示する
-	if (waveFrame_ < kWaveBannerFrame)
-	{
-		// %d には、うしろに書いた数が順番に入る（1つ目の %d → wave_、2つ目の %d → kWavePerArea）
-		DrawFormatString(600, 300, GetColor(255, 255, 255), L"WAVE %d/%d", wave_, kWavePerArea);
-	}
-	if (isGameOver_)
-	{
-		DrawString(580, 340, L"GAME OVER", GetColor(255, 0, 0));
-	}
-	if (isClear_)
-	{
-		DrawString(600, 340, L"CLEAR!", GetColor(255, 255, 0));
-	}
-}
-
-void GameScene::DrawAimMarks()
-{
-	// 照準をゆっくり点滅させて目立たせる（sin は -1〜1 なので、0〜1 に直す）
-	float pulse = 0.5f + 0.5f * sinf(playFrame_ * kAimPulseSpeed);
-
-	for (const auto& enemy : enemyManager_.GetEnemies())
-	{
-		if (!enemy->HasAim()) continue;	// 狙う場所を決めていない敵は描かない
-
-		float aimX = enemy->GetAimX();
-		float aimY = enemy->GetAimY();
-		float enemyX = enemy->GetX() + enemy->GetSize() / 2.0f;
-		float enemyY = enemy->GetY() + enemy->GetSize() / 2.0f;
-		AimStyle style = enemy->GetAimStyle();
-
-		// 色：狙撃型（マスを読む）は赤、回避学習型（よけ方を読む）は緑
-		unsigned int color = (style == AimStyle::Cell) ? GetColor(255, 70, 70) : GetColor(80, 255, 140);
-
-		if (style == AimStyle::Cell)
-		{
-			// 狙うマスを光らせる（「よくいる場所を覚えられている」が見える）
-			int left = static_cast<int>(aimX) / LearnMap::kCellSize * LearnMap::kCellSize;	// マスの左上
-			int top = static_cast<int>(aimY) / LearnMap::kCellSize * LearnMap::kCellSize;
-			SetDrawBlendMode(DX_BLENDMODE_ALPHA, 40 + static_cast<int>(50 * pulse));
-			DrawBox(left, top, left + LearnMap::kCellSize, top + LearnMap::kCellSize, color, true);
-			SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-			DrawBox(left, top, left + LearnMap::kCellSize, top + LearnMap::kCellSize, color, false);
-		}
-		else if (style == AimStyle::Lead)
-		{
-			// 構えたときの自機から、「よけた先」への矢印（「よける向きを読まれている」が見える）
-			// 「止まる」を読まれたときは長さ0なので、矢印は出ずに自機に照準だけが出る
-			DrawArrow(enemy->GetAimFromX(), enemy->GetAimFromY(), aimX, aimY, color);
-		}
-
-		// 敵から狙う場所への細い線（どの敵が狙っているか）
-		SetDrawBlendMode(DX_BLENDMODE_ALPHA, kAimLineAlpha);
-		DrawLineAA(enemyX, enemyY, aimX, aimY, color, 1.0f);
-		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-
-		// 照準マーク（円 ＋ 上下左右の短い線）
-		float r = kAimMarkRadius + 4.0f * pulse;
-		DrawCircleAA(aimX, aimY, r, 24, color, false, 2.0f);
-		DrawLineAA(aimX - r - 6.0f, aimY, aimX - r + 6.0f, aimY, color, 2.0f);	// 左
-		DrawLineAA(aimX + r - 6.0f, aimY, aimX + r + 6.0f, aimY, color, 2.0f);	// 右
-		DrawLineAA(aimX, aimY - r - 6.0f, aimX, aimY - r + 6.0f, color, 2.0f);	// 上
-		DrawLineAA(aimX, aimY + r - 6.0f, aimX, aimY + r + 6.0f, color, 2.0f);	// 下
-	}
-}
-
-void GameScene::DrawBoss()
-{
-	if (!isBossWave_) return;	// ボスの番でなければ何も描かない
-
-	// ---- 「WARNING」（出てきてから kBossBannerFrame の間だけ、点滅させる） ----
-	if (bossFrame_ < kBossBannerFrame && (bossFrame_ / 15) % 2 == 0)	// 15フレームごとに表示・非表示を切り替える
-	{
-		int oldSize = GetFontSize();
-		SetFontSize(40);
-		const wchar_t* text = L"WARNING : ANALYZER CORE";	// 世界観「解析される」に合わせて、ボス＝解析の本体
-		int textW = GetDrawStringWidth(text, static_cast<int>(wcslen(text)));
-		DrawString((Game::kScreenWidth - textW) / 2, 300, text, GetColor(255, 60, 60));
-		SetFontSize(oldSize);	// 必ず元に戻す！
-	}
-
-	// ---- HP バー（画面の下の真ん中） ----
-	// ボスを探す（いなければ＝もう消えたなら、バーは描かない）
-	for (const auto& enemy : enemyManager_.GetEnemies())
-	{
-		if (!enemy->IsBoss()) continue;
-
-		// 残りの割合で幅を決める（例：HP 30 / 100 なら 600 × 30 / 100 = 180px）
-		int hpW = kBossBarW * enemy->GetHp() / EnemyBoss::kMaxHp;
-		// 半分を切ったら（怒り）赤、それまでは紫
-		unsigned int color = (enemy->GetHp() <= EnemyBoss::kMaxHp / 2) ? GetColor(255, 60, 60) : GetColor(200, 0, 255);
-
-		DrawBox(kBossBarX, kBossBarY, kBossBarX + kBossBarW, kBossBarY + kBossBarH, GetColor(60, 60, 60), true);	// 下地
-		DrawBox(kBossBarX, kBossBarY, kBossBarX + hpW, kBossBarY + kBossBarH, color, true);					// 残り
-		DrawBox(kBossBarX, kBossBarY, kBossBarX + kBossBarW, kBossBarY + kBossBarH, GetColor(255, 255, 255), false);	// 枠
-		DrawString(kBossBarX, kBossBarY - 18, L"ANALYZER CORE", GetColor(255, 255, 255));
-		break;	// ボスは1体だけなので、見つけたら終わり
-	}
-}
-
-void GameScene::DrawSlowEffect()
-{
-	if (slowFrame_ <= 0) return;
-
-	// 画面全体を青くする（始まった瞬間が一番濃く、スローが終わるにつれて薄くなる）
-	int alpha = kSlowTintAlpha * slowFrame_ / kSlowFrame;
-	SetDrawBlendMode(DX_BLENDMODE_ALPHA, alpha);
-	DrawBox(0, 0, Game::kScreenWidth, Game::kScreenHeight, GetColor(80, 140, 255), true);
-	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-
-	// 始まってから kJustTextFrame の間だけ、自機の上に「PREDICTION FAILED」を出す
-	int elapsed = kSlowFrame - slowFrame_;	// スローが始まってからのフレーム数
-	if (elapsed < kJustTextFrame)
-	{
-		int oldSize = GetFontSize();	// 元の文字の大きさを覚えておく
-		SetFontSize(kJustTextSize);
-		const wchar_t* text = kJustText;
-		int textW = GetDrawStringWidth(text, static_cast<int>(wcslen(text)));
-		int x = static_cast<int>(player_.GetX() + player_.GetSize() / 2.0f) - textW / 2;	// 自機の真上の真ん中
-		int y = static_cast<int>(player_.GetY()) - 70;
-		DrawString(x, y, text, GetColor(150, 230, 255));
-		SetFontSize(oldSize);	// 必ず元に戻す！（戻さないと、ほかの文字も大きくなる）
-	}
 }
 
 void GameScene::FadeDraw()
@@ -764,9 +490,6 @@ GameScene::GameScene(SceneController& ctrl) :
 	Scene(ctrl),
 	playerShots_(kPlayerShotMax),	// プレイヤーの弾を kPlayerShotMax 個用意する
 	enemyShots_(kEnemyShotMax),		// 敵の弾を kEnemyShotMax 個用意する
-	shotCooldown_(0),				// 最初からすぐ撃てる（ヘッダーの順番にそろえて一番上へ）
-	ammo_(kAmmoMax),				// 最初は弾が満タン
-	reloadFrame_(0),				// 最初はリロードしていない
 	prevRecordX_(0.0f),				// 位置はコンストラクタの中で、player_.Init() のあとに入れ直す
 	prevRecordY_(0.0f),
 	debugIsPad_(false),				// デバッグ表示用（NormalUpdate で毎フレーム入れ直す）
@@ -774,12 +497,6 @@ GameScene::GameScene(SceneController& ctrl) :
 	debugRightStick_(),
 	playFrame_(0),
 	stateFrame_(kFadeInterval),
-	waveArea_(kStartArea),	// 最初は kStartArea 区画目から（ふつうは 1）
-	wave_(kStartWave),				// 最初は kStartWave ウェーブ目から（ふつうは 1。表示「WAVE 1/○」にそのまま使える）
-	waveFrame_(0),					// まだ時間はたっていない（0 から増えていく）
-	waveStartKill_(0),				// 最初はまだ1体も倒していない
-	isBossWave_(false),				// 最初はボスの番ではない
-	bossFrame_(0),
 	isGameOver_(false),
 	isClear_(false),
 	slowFrame_(0),					// 最初はスローしていない
@@ -797,7 +514,9 @@ GameScene::GameScene(SceneController& ctrl) :
 	// 自機の弾は上向きの絵なので、π/2（90度）回して「飛ぶ向き = 絵の上」にそろえる
 	// 敵の弾は右向きの絵なので、ずれは 0
 	playerShots_.SetImage(L"date/Gun/base_bullet.png", DX_PI / 2);
-	enemyShots_.SetImage(L"date/Enemy/Slitherer/slitherer_projectile.png", 0.0);
+	// 敵の弾は、素材と同じ色で作った丸いドット絵（白い体に、敵の色を掛ける）
+	// 前の赤い絵（slitherer_projectile.png）は、ほかの色を掛けても黒っぽくなるだけなので使わない
+	enemyShots_.SetOrbImage(L"date/Enemy/Shot/enemy_shot.png", L"date/Enemy/Shot/enemy_shot_shine.png");
 	learnMap_.Init();
 	dodgeMap_.Init();
 	prevRecordX_ = player_.GetX();	// 最初の位置（Init で決まった位置）を覚えておく
@@ -807,8 +526,8 @@ GameScene::GameScene(SceneController& ctrl) :
 	// 設置型を「よくいるマス」に出せるように、場所の学習を敵の管理役に見せる
 	enemyManager_.SetLearnMap(&learnMap_);
 
-	// 最初のウェーブのデータを敵の管理役に渡す（表は 0 番から。kStartWave が 1 なら kWaveTable[0] = WAVE 1）
-	enemyManager_.SetWaveData(kWaveTable[kStartArea - 1][kStartWave - 1]);
+	// 最初のウェーブのデータを敵の管理役に渡す
+	waveManager_.Init(enemyManager_);
 }
 
 GameScene::~GameScene()

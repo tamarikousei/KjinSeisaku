@@ -30,6 +30,8 @@ public:
 	// 回数が多いマスほど選ばれやすい。まだ何も記録されていない（合計が0）なら false を返す
 	bool PickTargetPos(float& outX, float& outY) const;
 
+	float GetCount(int row, int col) const { return count_[row][col]; }	// 指定したマスの回数を返す（解析画面で使う）
+
 private:
 	float count_[kRows][kCols];	// マスごとの回数 [縦][横]
 };

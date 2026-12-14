@@ -177,6 +177,9 @@
     <ClCompile Include="Game\ShotManager.cpp" />
     <ClCompile Include="Game\Collision.cpp" />
     <ClCompile Include="Game\EnemyBoss.cpp" />
+    <ClCompile Include="Game\WaveManager.cpp" />
+    <ClCompile Include="Game\PlayerGun.cpp" />
+    <ClCompile Include="Game\AimMarks.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Game\Enemy.h" />
@@ -207,6 +210,9 @@
     <ClInclude Include="Game\Collision.h" />
     <ClInclude Include="Game\WaveData.h" />
     <ClInclude Include="Game\EnemyBoss.h" />
+    <ClInclude Include="Game\WaveManager.h" />
+    <ClInclude Include="Game\PlayerGun.h" />
+    <ClInclude Include="Game\AimMarks.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -172,12 +172,12 @@ void EnemyManager::Spawn()
 		enemies_.push_back(std::make_shared<EnemyNormal>(x, y));
 	}	
 }
-void EnemyManager::SpawnBoss()
+void EnemyManager::SpawnBoss(BossType type)
 {
 	// 渡すのは左上の座標なので、画面の真ん中から、ボスの大きさの半分だけずらす（EnemyBoss.cpp の kSize を変えたら、ここも合わせる）
 	constexpr float kBossHalf = 48.0f;
 	constexpr float kBossY = 60.0f;	// ボスの出現位置（上から60px）
 
 	float x = Game::kScreenWidth / 2.0f - kBossHalf;
-	enemies_.push_back(std::make_shared<EnemyBoss>(x, kBossY));
+	enemies_.push_back(std::make_shared<EnemyBoss>(x, kBossY, type));
 }

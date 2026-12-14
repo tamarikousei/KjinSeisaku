@@ -14,7 +14,6 @@ namespace
 	constexpr int kDeathFrame = 36;	// やられたときのアニメにかけるフレーム数（やられの絵 9コマ × 4フレーム）
 	constexpr int kOpaque = 255;	// 透明度（255で不透明）
 
-	constexpr int kFrameSize = 48;			// 素材の1コマの幅・高さ(px)
 	constexpr double kDrawScale = Game::kCharaScale;	// 描く大きさのふだんの値（自機と同じく Game.h で決めた倍率。子クラスで drawScale_ を変えられる）
 	constexpr int kAnimInterval = 6;		// 移動・攻撃・被弾のコマを切り替える間隔（フレーム数）
 }
@@ -167,9 +166,16 @@ void Enemy::Draw() const
 	int handle = GetAnimHandle();
 	if (handle != -1)
 	{
+		// 敵の種類の色を絵に掛ける（絵の明るいところが、その色になる）
+		int r, g, b;
+		GetColor2(GetBodyColor(), &r, &g, &b);
+		SetDrawBright(r, g, b);
+
 		// 当たり判定の四角（左上 x_, y_ / 大きさ size_）の真ん中に、絵の真ん中を合わせて描く
 		DrawRotaGraph(static_cast<int>(x_ + size_ / 2), static_cast<int>(y_ + size_ / 2),
 			drawScale_, 0.0, handle, true, isLeft_);	// 左向きなら反転する
+
+		SetDrawBright(255, 255, 255);	// 必ず元に戻す！（戻さないと、ほかの絵にも色が付く）
 	}
 	else
 	{
@@ -201,14 +207,14 @@ void Enemy::OnHit(int damage)
 	}
 }
 
-void Enemy::LoadAnim(EnemyAnim type, const std::wstring& path, int frameNum)
+void Enemy::LoadAnim(EnemyAnim type, const std::wstring& path, int frameNum, int frameSize)
 {
 	// コマの数だけ -1 で埋めた箱を用意して、そこにハンドルを入れてもらう
 	std::vector<int>& list = animHandles_[static_cast<int>(type)];
 	list.assign(frameNum, -1);
 
 	// 自機と同じく ImageManager にまかせる（同じ画像は1回しか読まないので、敵が何体出ても大丈夫）
-	if (!ImageManager::GetInstance().LoadDiv(path, frameNum, frameNum, 1, kFrameSize, kFrameSize, list.data()))
+	if (!ImageManager::GetInstance().LoadDiv(path, frameNum, frameNum, 1, frameSize, frameSize, list.data()))
 	{
 		list.clear();	// 失敗したら空にして「この画像はない」扱いにする
 	}
