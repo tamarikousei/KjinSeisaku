@@ -30,6 +30,7 @@ namespace
 	constexpr int kEnemyShotInterval = 120;	// 敵1体が弾を撃つ間隔（2秒。敵が増えたので前の60より長く）
 	constexpr float kEnemyShotSpeed = 5.0f;	// 敵の弾の速さ
 	constexpr int kEnemyShotDamage = 10;		// 敵の弾が当たったときのダメージ
+	constexpr int kEnemyBodyDamage = 10;		// 敵の体に当たったときのダメージ（体当たり。今は弾と同じ）
 
 	constexpr int kRecordInterval = 6;		// 学習：記録する間隔（60fps × 0.1秒 = 6フレーム）
 	constexpr float kDodgeNearDist = 150.0f;	// よけ方の学習：敵の弾がこの距離（px）より近いときだけ記録する（弾の速さ 5px なら約0.5秒で届く距離）
@@ -323,6 +324,10 @@ void GameScene::CheckHit()
 		slowFrame_ = kSlowFrame;
 		isJustDodgeUsed_ = true;
 	}
+
+	// ---- 当たり判定C：敵の体 → プレイヤー（体当たり） ----
+	// 弾で無敵時間が始まっていたら、Player::Hit の中でダメージなしになる（二重に減らない）
+	Collision::CheckEnemiesToPlayer(enemyManager_, player_, kEnemyBodyDamage);
 
 	// 当たり判定のあとで、プレイヤーがやられていたらゲームオーバー
 	if (!player_.IsExist())

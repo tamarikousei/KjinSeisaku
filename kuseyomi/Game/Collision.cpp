@@ -75,3 +75,23 @@ bool Collision::CheckShotsToPlayer(ShotManager& shots, Player& player, int damag
 	}
 	return isJustDodge;
 }
+
+void Collision::CheckEnemiesToPlayer(EnemyManager &enemies, Player &player, int damage)
+{
+	if (!player.IsExist()) return;
+	if (player.IsDashing()) return;
+
+	for (auto& enemy : enemies.GetEnemies())
+	{
+		// やられている途中の敵に当たっていたいのはおかしいので飛ばす
+		if (enemy->IsDead() || enemy->IsDying()) continue;
+
+		// 敵の体（円A）とプレイヤーの体（円B）が重なっているか
+		if (IsHitCircle(enemy->GetX(), enemy->GetY(), enemy->GetSize(),
+			player.GetX(), player.GetY(), player.GetSize()))
+		{
+			player.Hit(damage);	// 無敵時間中なら Player::Hit の中でダメージなしになる
+			return;				// 1体に当たったら無敵時間が始まるので、残りの敵は調べなくていい
+		}
+	}
+}

@@ -25,4 +25,8 @@ public:
 	// 当たった弾は消して、プレイヤーに damage だけダメージを与える
 	// ダッシュ中に弾がすり抜けたら true を返す（見切りの判定に使う）
 	static bool CheckShotsToPlayer(ShotManager& shots, Player& player, int damage);
+
+	// 敵の体 → プレイヤー(体当たり)
+	// 重なっていたら、プレイヤーにだけダメージ
+	static void CheckEnemiesToPlayer(EnemyManager& enemies, Player& player, int damage);
 };
