@@ -184,11 +184,12 @@ void Enemy::Draw() const
 		}
 		SetDrawAddColor(0, 0, 0);	// 必ず戻す
 
-		// 本体：種類の色を掛ける
-		SetDrawBright(r, g, b);
+		// 本体：元の色のまま描いて、加算でもう1回重ねて明るさ2倍（影や模様は残る）
+		SetDrawBright(255, 255, 255);
 		DrawRotaGraph(centerX, centerY, drawScale_, 0.0, handle, true, isLeft_);	// isLeft_ で左右反転
-
-		SetDrawBright(255, 255, 255);	// 必ず戻す
+		SetDrawBlendMode(DX_BLENDMODE_ADD, alpha);
+		DrawRotaGraph(centerX, centerY, drawScale_, 0.0, handle, true, isLeft_);
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, alpha);	// 戻す
 	}
 	else
 	{
