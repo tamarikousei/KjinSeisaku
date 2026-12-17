@@ -2,12 +2,13 @@
 #include "Enemy.h"
 
 
+// 普通の敵：何も覚えず、今の自機を狙う
 class EnemyNormal : public Enemy
 {
 public:
 
 
-	EnemyNormal(float x, float y); // 出現する位置
+	EnemyNormal(float x, float y);
 	~EnemyNormal();
 
 	void Update()override;

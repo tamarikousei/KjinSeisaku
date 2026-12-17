@@ -1,6 +1,6 @@
 ﻿#include "Geometry.h"
-#include<cmath>//数学系関数ヘッダ
-#include<cassert>//assert系が入ってるヘッダ
+#include<cmath>
+#include<cassert>
 #include<DxLib.h>
 void Vector2::Normalize() {
 	float len = std::hypot(x, y);
@@ -85,8 +85,7 @@ float Dot(const Vector2& lvec, const Vector2& rvec) {
 
 float DegreeToRadian(float degree)
 {
-	//度数法(0～360)→弧度法(0.0～2π)
-	return (degree * DX_PI_F) / 180.0f;
+	return (degree * DX_PI_F) / 180.0f;	// 度 → ラジアン
 }
 
 void Circle::Draw(uint32_t color)

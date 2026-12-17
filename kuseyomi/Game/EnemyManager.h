@@ -1,20 +1,16 @@
 ﻿#pragma once
 #include <list>
 #include <memory>
-#include "WaveData.h"	// WaveData を使うため（同じ Game フォルダの中）
+#include "WaveData.h"
 
 class Enemy;
 class LearnMap;
-enum class BossType;	// 中身は EnemyBoss.h（ここでは名前だけ知っていればいい）
+enum class BossType;
 
-// 敵をまとめて管理するクラス
-// ・一定時間ごとに敵を出す（出現）
-// ・全部の敵を動かす・描く
-// ・やられた敵をリストから消して、倒した数を数える
+// 敵の出現・更新・描画・削除をまとめて管理
 class EnemyManager
 {
 public:
-	// 敵のリストの型。長いので名前を付けておく
 	using Enemies_t = std::list<std::shared_ptr<Enemy>>;
 
 	EnemyManager();
@@ -22,24 +18,24 @@ public:
 	void Update();
 	void Draw() const;
 
-	Enemies_t& GetEnemies();			// 全部の敵（当たり判定・射撃に使う）
+	Enemies_t& GetEnemies();
 	int GetKillCount() const;			// 倒した数
 
-	void SetSpawnEnabled(bool enabled);	// 敵を出すか出さないかを切り替える（true＝出す）
-	int GetEnemyCount() const;			// 今いる敵の数（やられ中の敵もふくむ）
-	void SetWaveData(const WaveData& data);	// 今のウェーブのデータを受け取る（ウェーブが始まるときに呼ぶ）
-	void SetLearnMap(const LearnMap* learnMap);	// 場所の学習を受け取る（設置型を「よくいるマス」に出すのに使う）
-	void SpawnBoss(BossType type); // type のボスを1体だす
+	void SetSpawnEnabled(bool enabled);	// 出現の ON/OFF
+	int GetEnemyCount() const;			// 今いる数（やられ中もふくむ）
+	void SetWaveData(const WaveData& data);
+	void SetLearnMap(const LearnMap* learnMap);	// 設置型の出現位置に使う
+	void SpawnBoss(BossType type);
 
 private:
-	void Spawn();	// 敵を1体出す
-	bool SpawnTurret();	// 設置型を「よくいるマス」に出す（出せなかったら false）
-	int CountStationary() const;	// 今いる設置型の数
+	void Spawn();
+	bool SpawnTurret();	// 失敗したら false
+	int CountStationary() const;
 
-	Enemies_t enemies_;	// 今いる敵のリスト
-	int spawnTimer_;	// 次の出現までのフレーム数
-	int killCount_;		// 倒した数
-	bool isSpawnEnabled_;	// 敵を出してもいいか（false なら Spawn しない）
-	WaveData waveData_;		// 今のウェーブのデータ（最大数・狙撃の確率・倒す数）
-	const LearnMap* learnMap_;	// 場所の学習（GameScene が持っているものを見るだけ。nullptr なら設置型は出さない）
+	Enemies_t enemies_;
+	int spawnTimer_;	// 次の出現まで
+	int killCount_;
+	bool isSpawnEnabled_;
+	WaveData waveData_;		// 今のウェーブ
+	const LearnMap* learnMap_;	// 見るだけ（nullptr なら設置型なし）
 };

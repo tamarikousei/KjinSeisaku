@@ -6,25 +6,21 @@
 #include "Input.h"
 #include "ImageManager.h"
 #include "Scene/SceneController.h"
-#include "Scene/TitleScene.h"	// 一番最初のシーンだけはアプリケーションで作る
+#include "Scene/TitleScene.h"
 
 namespace
 {
-	// 【kuseyomi】1フレームの長さ（マイクロ秒）。1秒 ÷ 60 = 約16667
-	// LearnMap の「0.1秒 = 6フレーム」「約8秒で半分」は 60fps が前提なので、必ず固定する
-	constexpr LONGLONG kFrameTime = 16667;
+	constexpr LONGLONG kFrameTime = 16667;	// 1フレーム（μ秒）。60fps 固定（学習の時間計算が前提にしている）
 }
 
-// static なので、誰でも呼べる
 Application& Application::GetInstance()
 {
-	static Application instance;	// この実体はプログラムが終わるまで1つだけ存在する
+	static Application instance;	// 1つだけ
 	return instance;
 }
 
 Application::Application() :
 	requestExit_(false),
-	// 【kuseyomi】画面サイズは Game.h の 1280×720（80pxのマスが 16×9 個ぴったり入る）
 	wsize_{ Game::kScreenWidth, Game::kScreenHeight }
 {
 }
@@ -45,27 +41,25 @@ bool Application::Init()
 
 void Application::Run()
 {
-	Input input;					// 入力を受け取るためのオブジェクト
-	SceneController controller;		// シーンを実行するためのオブジェクト
+	Input input;
+	SceneController controller;
 
-	// 最初のシーンとして、タイトルシーンをセット
-	controller.ChangeScene(std::make_shared<TitleScene>(controller));
+	controller.ChangeScene(std::make_shared<TitleScene>(controller));	// 最初はタイトル
 
 	// メインループ
 	while (ProcessMessage() != -1 && !requestExit_)
 	{
-		LONGLONG start = GetNowHiPerformanceCount();	// このフレームの開始時刻
+		LONGLONG start = GetNowHiPerformanceCount();
 
-		input.Update();			// 入力情報の更新
+		input.Update();
 		ClearDrawScreen();
-		controller.Update(input);	// シーンの更新
-		controller.Draw();			// シーンの描画
+		controller.Update(input);
+		controller.Draw();
 		ScreenFlip();
 
-		// 【kuseyomi】Esc キーで強制終了（前の main.cpp から引っ越し）
-		if (CheckHitKey(KEY_INPUT_ESCAPE)) break;
+		if (CheckHitKey(KEY_INPUT_ESCAPE)) break;	// Esc で終了
 
-		// 【kuseyomi】1/60 秒たつまで待つ（前の main.cpp から引っ越し）
+		// 1/60 秒たつまで待つ
 		while (GetNowHiPerformanceCount() - start < kFrameTime)
 		{
 		}
@@ -74,8 +68,8 @@ void Application::Run()
 
 void Application::Terminate()
 {
-	ImageManager::GetInstance().ReleaseAll();	// 読み込んだ画像を全部片付けてから
-	DxLib_End();								// DxLib を終わらせる（順番が逆だと DeleteGraph が効かない）
+	ImageManager::GetInstance().ReleaseAll();	// DxLib_End より先に
+	DxLib_End();
 }
 
 const Size& Application::GetWindowSize() const

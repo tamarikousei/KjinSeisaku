@@ -8,14 +8,14 @@
 
 namespace
 {
-	// 出てきてから最初に撃つまでのフレーム数（ランダムにして、敵ごとにタイミングをずらす）
+	// 最初に撃つまでのフレーム数（敵ごとにランダム）
 	constexpr int kFirstShotMin = 30;	// 0.5秒
 	constexpr int kFirstShotMax = 90;	// 1.5秒
-	constexpr int kDeathFrame = 36;	// やられたときのアニメにかけるフレーム数（やられの絵 9コマ × 4フレーム）
-	constexpr int kOpaque = 255;	// 透明度（255で不透明）
+	constexpr int kDeathFrame = 36;	// やられアニメのフレーム数（9コマ × 4）
+	constexpr int kOpaque = 255;	// 不透明
 
-	constexpr double kDrawScale = Game::kCharaScale;	// 描く大きさのふだんの値（自機と同じく Game.h で決めた倍率。子クラスで drawScale_ を変えられる）
-	constexpr int kAnimInterval = 6;		// 移動・攻撃・被弾のコマを切り替える間隔（フレーム数）
+	constexpr double kDrawScale = Game::kCharaScale;	// 描く倍率（子クラスで変更可）
+	constexpr int kAnimInterval = 6;		// コマ送りの間隔
 
 	// 縁取り（背景に溶けないように、種類の色で外側を光らせる）
 	constexpr int kOutlineWidth = 2;	// 縁の太さ（px）
@@ -51,7 +51,7 @@ Enemy::Enemy(float x, float y, int size, int hp, unsigned int color, float speed
 
 void Enemy::TickShotTimer()
 {
-	if (IsAttacking()) return;	// 攻撃アニメ中はタイマーを止める（アニメが終わってから次を数える）
+	if (IsAttacking()) return;	// 攻撃アニメ中は止める
 
 	if (shotTimer_ > 0)
 	{
@@ -59,8 +59,7 @@ void Enemy::TickShotTimer()
 		return;
 	}
 
-	// ここに来たら、タイマーが0：攻撃アニメ（構え）を始める
-	// 被弾のアニメ中は、それが終わってから始める
+	// タイマー0：攻撃アニメを始める（被弾中は待つ）
 	if (anim_ == EnemyAnim::Hit) return;
 	if (HasAnim(EnemyAnim::Attack))
 	{
@@ -71,20 +70,19 @@ void Enemy::TickShotTimer()
 
 bool Enemy::IsReadyToShoot() const
 {
-	if (isDead_ || isDying_) return false;	// やられていたら撃たない
+	if (isDead_ || isDying_) return false;
 
-	// 攻撃の絵がない敵は、今までどおり「タイマーが0なら撃てる」
+	// 攻撃の絵がない敵：タイマー0で撃つ
 	if (!HasAnim(EnemyAnim::Attack)) return shotTimer_ <= 0;
 
-	// 攻撃アニメ中で、まだ撃っていなくて、発射のコマまで来ていたら撃てる
-	// 例：fireFrame_=3・kAnimInterval=6 なら、アニメが始まって 18 フレーム目に撃つ
+	// 攻撃アニメが発射のコマまで来たら撃つ（1回だけ）
 	return IsAttacking() && !hasFired_ && animTimer_ / kAnimInterval >= fireFrame_;
 }
 
 void Enemy::ResetShotTimer(int frame)
 {
 	shotTimer_ = frame;
-	hasFired_ = true;	// この攻撃ではもう撃った（アニメの残りのコマを流しても、もう撃たない）
+	hasFired_ = true;	// この攻撃ではもう撃った
 }
 
 void Enemy::LockAim(float aimX, float aimY, float fromX, float fromY)
@@ -98,19 +96,17 @@ void Enemy::LockAim(float aimX, float aimY, float fromX, float fromY)
 
 void Enemy::FaceTo(float targetX)
 {
-	// 敵の真ん中より左なら左を向く
-	isLeft_ = targetX < x_ + size_ / 2;
+	isLeft_ = targetX < x_ + size_ / 2;	// 相手が左なら左向き
 }
 
 bool Enemy::MoveTo(float targetX, float targetY)
 {
-	// 攻撃アニメ中は、その場で止まる（腕を振りながら滑っていくと変なので）
-	if (IsAttacking()) return false;
+	if (IsAttacking()) return false;	// 攻撃中は止まる
 
 	float dx = targetX -x_;
 	float dy = targetY - y_;
 
-	// 動く向きで、絵の向きを決める（0 のときは前の向きのまま）
+	// 動く向きに絵を向ける
 	if (dx < 0.0f) isLeft_ = true;
 	if (dx > 0.0f) isLeft_ = false;
 
@@ -143,7 +139,7 @@ void Enemy::UpdateAnim()
 {
 	animTimer_++;
 
-	// 攻撃・被弾は「1回だけ」流すアニメ。最後のコマまで行ったら移動に戻す
+	// 攻撃・被弾は1回だけ流して、移動に戻す
 	if (anim_ == EnemyAnim::Attack || anim_ == EnemyAnim::Hit)
 	{
 		int frameNum = static_cast<int>(animHandles_[static_cast<int>(anim_)].size());
@@ -156,14 +152,13 @@ void Enemy::UpdateAnim()
 
 void Enemy::Draw() const
 {
-	if (isDead_) return;	// やられていたら描かない
+	if (isDead_) return;
 
-	// やられ中は、後半だけ透明度を下げて描く（前半はやられのアニメがよく見えるように不透明のまま）
-	// 例：kDeathFrame=36 のとき、deathTimer_ が 36〜18 は 255、9 で 127、0 で 0
+	// やられ中は後半だけ薄くする
 	int alpha = kOpaque;
 	if (isDying_)
 	{
-		// (std::min) とカッコで囲むのは、DxLib が読み込む windows.h の min マクロとぶつからないようにするため
+		// (std::min) は windows.h の min マクロよけ
 		alpha = (std::min)(kOpaque, static_cast<int>(kOpaque * deathTimer_ * 2 / static_cast<float>(kDeathFrame)));
 	}
 
@@ -175,7 +170,7 @@ void Enemy::Draw() const
 		int r, g, b;
 		GetColor2(GetBodyColor(), &r, &g, &b);
 
-		// 当たり判定の四角（左上 x_, y_ / 大きさ size_）の真ん中に、絵の真ん中を合わせて描く
+		// 当たり判定の真ん中に絵の真ん中を合わせる
 		int centerX = static_cast<int>(x_ + size_ / 2);
 		int centerY = static_cast<int>(y_ + size_ / 2);
 
@@ -187,17 +182,17 @@ void Enemy::Draw() const
 			DrawRotaGraph(centerX + kOutlineDirX[i] * kOutlineWidth, centerY + kOutlineDirY[i] * kOutlineWidth,
 				drawScale_, 0.0, handle, true, isLeft_);
 		}
-		SetDrawAddColor(0, 0, 0);	// 必ず元に戻す！
+		SetDrawAddColor(0, 0, 0);	// 必ず戻す
 
-		// 本体：敵の種類の色を絵に掛ける（絵の明るいところが、その色になる）
+		// 本体：種類の色を掛ける
 		SetDrawBright(r, g, b);
-		DrawRotaGraph(centerX, centerY, drawScale_, 0.0, handle, true, isLeft_);	// 左向きなら反転する
+		DrawRotaGraph(centerX, centerY, drawScale_, 0.0, handle, true, isLeft_);	// isLeft_ で左右反転
 
-		SetDrawBright(255, 255, 255);	// 必ず元に戻す！（戻さないと、ほかの絵にも色が付く）
+		SetDrawBright(255, 255, 255);	// 必ず戻す
 	}
 	else
 	{
-		// 画像がないとき（読み込み失敗など）は、今までどおり四角を描く
+		// 画像がないときは四角
 		DrawBox(static_cast<int>(x_), static_cast<int>(y_),
 			static_cast<int>(x_) + size_, static_cast<int>(y_) + size_,
 			color_, true);
@@ -208,7 +203,7 @@ void Enemy::Draw() const
 
 void Enemy::OnHit(int damage)
 {
-	if (isDead_ || isDying_) return;	// すでにやられていたら何もしない
+	if (isDead_ || isDying_) return;
 
 	hp_ -= damage;
 	if (hp_ <= 0)
@@ -218,7 +213,7 @@ void Enemy::OnHit(int damage)
 		return;
 	}
 
-	// まだ生きているときだけ、被弾のアニメを流す（被弾の絵がない敵は、移動のまま）
+	// 生きていれば被弾アニメ
 	if (HasAnim(EnemyAnim::Hit))
 	{
 		PlayAnim(EnemyAnim::Hit);
@@ -227,14 +222,13 @@ void Enemy::OnHit(int damage)
 
 void Enemy::LoadAnim(EnemyAnim type, const std::wstring& path, int frameNum, int frameSize)
 {
-	// コマの数だけ -1 で埋めた箱を用意して、そこにハンドルを入れてもらう
 	std::vector<int>& list = animHandles_[static_cast<int>(type)];
 	list.assign(frameNum, -1);
 
-	// 自機と同じく ImageManager にまかせる（同じ画像は1回しか読まないので、敵が何体出ても大丈夫）
+	// ImageManager が同じ画像を使い回す
 	if (!ImageManager::GetInstance().LoadDiv(path, frameNum, frameNum, 1, frameSize, frameSize, list.data()))
 	{
-		list.clear();	// 失敗したら空にして「この画像はない」扱いにする
+		list.clear();	// 失敗 → 「絵なし」扱い
 	}
 }
 
@@ -251,8 +245,7 @@ bool Enemy::HasAnim(EnemyAnim type) const
 
 int Enemy::GetAnimHandle() const
 {
-	// やられ中：やられのアニメを、deathTimer_ の進み具合に合わせて流す
-	// 例：9コマ・kDeathFrame=36 のとき、経過 0〜3 フレームが 0コマ目、32〜35 フレームが 8コマ目
+	// やられ中：残り時間に合わせてやられアニメを進める
 	if (isDying_ && HasAnim(EnemyAnim::Die))
 	{
 		const std::vector<int>& list = animHandles_[static_cast<int>(EnemyAnim::Die)];
@@ -261,9 +254,9 @@ int Enemy::GetAnimHandle() const
 		return list[std::clamp(index, 0, frameNum - 1)];
 	}
 
-	// 今のアニメの絵がなければ、移動の絵を使う
+	// 今のアニメの絵がなければ移動の絵
 	EnemyAnim type = HasAnim(anim_) ? anim_ : EnemyAnim::Move;
-	if (!HasAnim(type)) return -1;	// 移動の絵もなければ「画像なし」
+	if (!HasAnim(type)) return -1;
 
 	const std::vector<int>& list = animHandles_[static_cast<int>(type)];
 	int frameNum = static_cast<int>(list.size());
@@ -271,7 +264,7 @@ int Enemy::GetAnimHandle() const
 
 	if (type == EnemyAnim::Move)
 	{
-		index %= frameNum;	// 移動はくり返す（最後のコマの次は 0 に戻る）
+		index %= frameNum;	// 移動はループ
 	}
 	else
 	{

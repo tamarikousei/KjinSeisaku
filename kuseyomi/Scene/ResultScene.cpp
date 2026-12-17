@@ -9,7 +9,7 @@
 
 namespace
 {
-	constexpr int kFadeInterval = 30;	// フェードにかけるフレーム数
+	constexpr int kFadeInterval = 30;	// フェードの長さ
 }
 
 void ResultScene::FadeInUpdate(Input&)
@@ -24,7 +24,7 @@ void ResultScene::FadeInUpdate(Input&)
 
 void ResultScene::NormalUpdate(Input& input)
 {
-	// 決定ボタンで、タイトルへ
+	// 決定でタイトルへ
 	if (input.IsTriggered("ok"))
 	{
 		update_ = &ResultScene::FadeOutUpdate;
@@ -68,8 +68,7 @@ ResultScene::ResultScene(SceneController& ctrl, bool isClear, int playFrame) :
 	isClear_(isClear),
 	playFrame_(playFrame),
 	frame_(kFadeInterval),
-	// 最初の状態は「フェードイン」
-	update_(&ResultScene::FadeInUpdate),
+	update_(&ResultScene::FadeInUpdate),	// 最初はフェードイン
 	draw_(&ResultScene::FadeDraw)
 {
 }

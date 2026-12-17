@@ -6,39 +6,36 @@
 
 namespace
 {
-	constexpr int kSize = 96;  // 当たり判定の大きさ
-	constexpr float kLeftX = 100.0f;	// 左端のX座標
-	constexpr float kRightX = Game::kScreenWidth - 100.0f - kSize;	// 右端のX座標（x_ は左上なので、ボスの幅も引く。1280 - 100 - 96 = 1084）
+	constexpr int kSize = 96;  // 当たり判定
+	constexpr float kLeftX = 100.0f;	// 往復の左端
+	constexpr float kRightX = Game::kScreenWidth - 100.0f - kSize;	// 往復の右端
 
-	constexpr int kBossFrameSize = 72;		// ボスの絵の1コマの大きさ(px)。ふつうの敵は 48
-	constexpr double kBossDrawScale = 2.0;	// 絵の大きさ（1コマ 72px × 2 = 144px。ふつうの敵は 48px × 2 = 96px）
+	constexpr int kBossFrameSize = 72;		// 1コマの大きさ
+	constexpr double kBossDrawScale = 2.0;	// 描く倍率
 
-	// 撃ち終わってから、次の構えまでのフレーム数
-	// （構えのアニメ 8コマ × 6フレーム = 48 フレームは別にかかるので、1回の攻撃は 約 48 + この数）
-	constexpr int kShotInterval = 20;		// ふだん：約 68 フレーム（1.1秒）に1回
-	constexpr int kAngryShotInterval = 5;	// 怒り：約 53 フレーム（0.9秒）に1回
+	// 撃ってから次の構えまで（構えアニメ 48 フレームは別）
+	constexpr int kShotInterval = 20;		// ふだん
+	constexpr int kAngryShotInterval = 5;	// 怒り
 
-	// 回避読み：よけた先を、自機からどのくらい離れた位置に狙うか（回避学習型の kLeadDist と同じ 80px）
-	constexpr float kLeadDist = 80.0f;
+	constexpr float kLeadDist = 80.0f;	// 回避読み：よけた先の距離
 
-	constexpr int kPatternMax = 3;	// 攻撃の順番の、いちばん長いもの（Core の 狙撃→回避読み→全方向）
+	constexpr int kPatternMax = 3;	// 攻撃の順番の最大の長さ
 
-	// ボス1体ぶんの設定
+	// ボス1体分の設定
 	struct BossData
 	{
-		const wchar_t* name;	// 画面に出す名前
-		const wchar_t* file;	// 絵のファイル名の頭（"locator" なら locator_move.png など）
-		int hp;					// 最大 HP
-		float speed;			// 移動速度(px/フレーム)
-		float angrySpeed;		// 怒りのときの移動速度
-		int radialNum;			// 全方向の弾の数（全方向を使わないボスは 0）
-		int angryRadialNum;		// 怒りのときの全方向の弾の数
-		int patternNum;			// 攻撃の順番の長さ（pattern の何個目までを使うか）
-		BossAttack pattern[kPatternMax];	// 攻撃の順番（撃つたびに次へ進み、patternNum 個で一周する）
+		const wchar_t* name;	// 表示名
+		const wchar_t* file;	// 絵のファイル名の頭
+		int hp;
+		float speed;
+		float angrySpeed;
+		int radialNum;			// 全方向の弾数
+		int angryRadialNum;
+		int patternNum;			// 攻撃の順番の長さ
+		BossAttack pattern[kPatternMax];	// 攻撃の順番
 	};
 
-	// ボスの表（BossType の順番に並べる。1区画目 = 0 番）
-	// 数字を変えて調整するときは、ここだけ触ればいい
+	// ボスの表（BossType の順。調整はここだけ）
 	constexpr BossData kBossTable[static_cast<int>(BossType::Num)] =
 	{
 		// 名前              絵           HP   速さ  怒り  全方向 怒り  数  攻撃の順番
@@ -49,7 +46,6 @@ namespace
 		{ L"ANALYZER CORE", L"core",     100, 2.0f, 3.5f, 12, 18, 3, { BossAttack::Cell, BossAttack::Lead, BossAttack::Radial } },
 	};
 
-	// 種類から、表の1行を取り出す
 	const BossData& GetData(BossType type)
 	{
 		return kBossTable[static_cast<int>(type)];
@@ -61,16 +57,16 @@ EnemyBoss::EnemyBoss(float x, float y, BossType type):
 	type_(type),
 	isMoveRight_(true),
 	patternIndex_(0),
-	attack_(GetData(type).pattern[0]),	// 最初は順番の1番目から
+	attack_(GetData(type).pattern[0]),
 	isAngry_(false)
 {
-	// 絵は種類ごとに専用のもの（例：date/Enemy/Boss/locator_move.png）。1コマ 72px なので kBossFrameSize を渡す
+	// 例：date/Enemy/Boss/locator_move.png
 	const std::wstring base = std::wstring(L"date/Enemy/Boss/") + GetData(type).file;
 	LoadAnim(EnemyAnim::Move, base + L"_move.png", 8, kBossFrameSize);
 	LoadAnim(EnemyAnim::Attack, base + L"_attack.png", 8, kBossFrameSize);
 	LoadAnim(EnemyAnim::Die, base + L"_die.png", 9, kBossFrameSize);
-	fireFrame_ = 5;	// 攻撃アニメの5コマ目で弾を出す
-	drawScale_ = kBossDrawScale;	// ふつうの敵より大きく描く
+	fireFrame_ = 5;	// 5コマ目で撃つ
+	drawScale_ = kBossDrawScale;
 }
 
 int EnemyBoss::GetMaxHp() const
@@ -85,17 +81,17 @@ const wchar_t* EnemyBoss::GetName() const
 
 void EnemyBoss::Update()
 {
-	if (isDead_) return;	// やられたら動かない
+	if (isDead_) return;
 
-	// HP が半分以下になったら怒る（一度怒ったら戻らない。HP は減るだけなので、毎フレーム調べても同じ）
+	// HP 半分以下で怒る（戻らない）
 	if (!isAngry_ && hp_ <= GetMaxHp() / 2)
 	{
 		isAngry_ = true;
-		speed_ = GetData(type_).angrySpeed;	// MoveTo は speed_ を使うので、ここを変えるだけで速くなる
+		speed_ = GetData(type_).angrySpeed;
 	}
 
-	// ① 行き先を決める（右へ動く番なら右の端、左へ動く番なら左の端）
-	float targetX;	// この関数の中だけで使う変数なので、最後に _ は付けない
+	// 左右の端を往復
+	float targetX;
 	if (isMoveRight_)
 	{
 		targetX = kRightX;
@@ -105,32 +101,30 @@ void EnemyBoss::Update()
 		targetX = kLeftX;
 	}
 
-	// ② 動く（高さは変えないので y_ を渡す） → ③ 着いたら（true が返ったら）向きを逆にする
 	if (MoveTo(targetX, y_))
 	{
-		isMoveRight_ = !isMoveRight_;
+		isMoveRight_ = !isMoveRight_;	// 着いたら折り返す
 	}
 }
 
-// 描き方は親（Enemy::Draw）と同じ。体の色だけここで決める
 unsigned int EnemyBoss::GetBodyColor() const
 {
-	// 怒りのときは赤っぽく描く
+	// 怒りは赤
 	if (isAngry_ && !isDying_)
 	{
 		return GetColor(255, 110, 110);
 	}
-	return GetColor(255, 255, 255);	// 白 ＝ 絵の色をそのまま（ボスの絵は専用に描いたので、色を掛けない）
+	return GetColor(255, 255, 255);	// 白 ＝ 絵の色そのまま
 }
 
 unsigned int EnemyBoss::GetShotColor() const
 {
-	// 今の攻撃と同じ読み方をする敵と、同じ色にする（色を見れば、何を読まれたかがわかる）
+	// 同じ読み方の敵と同じ色
 	switch (attack_)
 	{
-	case BossAttack::Cell:	return GetColor(255, 80, 80);	// 赤：居場所を読む（狙撃型と同じ）
-	case BossAttack::Lead:	return GetColor(80, 255, 140);	// 緑：よけ方を読む（回避学習型と同じ）
-	default:				return GetColor(255, 170, 60);	// オレンジ：全方向（設置型と同じ）
+	case BossAttack::Cell:	return GetColor(255, 80, 80);	// 赤：居場所
+	case BossAttack::Lead:	return GetColor(80, 255, 140);	// 緑：よけ方
+	default:				return GetColor(255, 170, 60);	// オレンジ：全方向
 	}
 }
 
@@ -138,7 +132,7 @@ void EnemyBoss::GetAimPos(const AimInfo &info, float &outX, float &outY) const
 {
 	if (attack_ == BossAttack::Cell)
 	{
-		//学習マップから、よくいるマスの真ん中をくじ引きで選ぶ
+		// よくいるマスを狙う
 		if (info.learnMap_.PickTargetPos(outX, outY))
 		{
 			return;
@@ -146,7 +140,7 @@ void EnemyBoss::GetAimPos(const AimInfo &info, float &outX, float &outY) const
 	}
 	else if (attack_ == BossAttack::Lead)
 	{
-		// よけ方の学習から、よける向きをくじ引きで選び、その先を狙う（EnemyDodge::GetAimPos と同じ）
+		// よけた先を狙う
 		float dirX, dirY;
 		if (info.dodgeMap_.PickDir(dirX, dirY))
 		{
@@ -156,37 +150,34 @@ void EnemyBoss::GetAimPos(const AimInfo &info, float &outX, float &outY) const
 		}
 	}
 
-	// まだ何も記録されていないとき・全方向の番のときは、プレイヤーの真ん中を狙う
-	// （全方向の番は GetRadialNum が 0 より大きいので、GameScene はこの場所を使わない）
+	// 記録なし・全方向の番：自機を狙う
 	outX = info.playerX_;
 	outY = info.playerY_;
 }
 
 AimStyle EnemyBoss::GetAimStyle() const
 {
-	// 今の攻撃と同じ読み方をする敵と、同じ予告を出す
 	switch (attack_)
 	{
-	case BossAttack::Cell:	return AimStyle::Cell;	// 狙うマスを光らせる
-	case BossAttack::Lead:	return AimStyle::Lead;	// よけた先への矢印
-	default:				return AimStyle::None;	// 全方向は狙う場所がないので、予告なし
+	case BossAttack::Cell:	return AimStyle::Cell;
+	case BossAttack::Lead:	return AimStyle::Lead;
+	default:				return AimStyle::None;	// 全方向は予告なし
 	}
 }
 
 int EnemyBoss::GetRadialNum() const
 {
-	if (attack_ != BossAttack::Radial) return 0;	// 0 ＝「狙う場所へ1発」
+	if (attack_ != BossAttack::Radial) return 0;
 	return isAngry_ ? GetData(type_).angryRadialNum : GetData(type_).radialNum;
 }
 
 void EnemyBoss::OnShot()
 {
-	// 次の攻撃へ進む。順番の長さ（patternNum）で割った余りで一周させる
-	// 例：MIRROR（長さ2）なら 0 → 1 → 0 → 1 …、LOCATOR（長さ1）ならずっと 0
+	// 次の攻撃へ（patternNum で一周）
 	const BossData& data = GetData(type_);
 	patternIndex_ = (patternIndex_ + 1) % data.patternNum;
 	attack_ = data.pattern[patternIndex_];
 
-	// 次の構えまでの時間：GameScene が ResetShotTimer でふつうの敵の値（120）を入れたあとなので、ボスの値で上書きする
+	// GameScene が入れた値をボス用に上書き
 	shotTimer_ = isAngry_ ? kAngryShotInterval : kShotInterval;
 }

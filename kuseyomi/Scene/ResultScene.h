@@ -1,13 +1,13 @@
 ﻿#pragma once
 #include "Scene.h"
 
-// 結果画面（クリア / ゲームオーバー）
+// 結果画面
 class ResultScene : public Scene
 {
 private:
-	bool isClear_;		// クリアしたか
-	int playFrame_;		// ゲームにかかったフレーム数
-	int frame_;			// フェードに使うカウンタ
+	bool isClear_;
+	int playFrame_;		// プレイ時間（フレーム）
+	int frame_;			// フェード用
 
 	using UpdateFunc_t = void (ResultScene::*)(Input&);
 	using DrawFunc_t = void (ResultScene::*)();
@@ -22,8 +22,6 @@ private:
 	void FadeDraw();
 
 public:
-	// isClear   : 敵を倒したか（true ならクリア、false ならゲームオーバー）
-	// playFrame : ゲームにかかったフレーム数
 	ResultScene(SceneController& ctrl, bool isClear, int playFrame);
 	~ResultScene();
 

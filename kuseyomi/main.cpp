@@ -1,17 +1,16 @@
 ﻿#include <DxLib.h>
 #include "Application.h"
 
-// プログラムは WinMain から始まります
-// 中身は全部 Application に任せるので、ここはとても短くなる
+// 中身は Application に任せる
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int)
 {
-	auto& app = Application::GetInstance();	// Application の参照を取得
+	auto& app = Application::GetInstance();
 
-	if (!app.Init())	// 初期化
+	if (!app.Init())
 	{
 		return -1;
 	}
-	app.Run();			// メインループ
-	app.Terminate();	// 終了処理
+	app.Run();
+	app.Terminate();
 	return 0;
 }
