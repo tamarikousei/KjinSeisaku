@@ -16,6 +16,12 @@ namespace
 
 	constexpr double kDrawScale = Game::kCharaScale;	// 描く大きさのふだんの値（自機と同じく Game.h で決めた倍率。子クラスで drawScale_ を変えられる）
 	constexpr int kAnimInterval = 6;		// 移動・攻撃・被弾のコマを切り替える間隔（フレーム数）
+
+	// 縁取り（背景に溶けないように、種類の色で外側を光らせる）
+	constexpr int kOutlineWidth = 2;	// 縁の太さ（px）
+	constexpr int kOutlineDirNum = 8;	// ずらす方向の数
+	constexpr int kOutlineDirX[kOutlineDirNum] = { -1, 0, 1, -1, 1, -1, 0, 1 };
+	constexpr int kOutlineDirY[kOutlineDirNum] = { -1, -1, -1, 0, 0, 1, 1, 1 };
 }
 
 Enemy::Enemy(float x, float y, int size, int hp, unsigned int color, float speed) :
@@ -166,14 +172,26 @@ void Enemy::Draw() const
 	int handle = GetAnimHandle();
 	if (handle != -1)
 	{
-		// 敵の種類の色を絵に掛ける（絵の明るいところが、その色になる）
 		int r, g, b;
 		GetColor2(GetBodyColor(), &r, &g, &b);
-		SetDrawBright(r, g, b);
 
 		// 当たり判定の四角（左上 x_, y_ / 大きさ size_）の真ん中に、絵の真ん中を合わせて描く
-		DrawRotaGraph(static_cast<int>(x_ + size_ / 2), static_cast<int>(y_ + size_ / 2),
-			drawScale_, 0.0, handle, true, isLeft_);	// 左向きなら反転する
+		int centerX = static_cast<int>(x_ + size_ / 2);
+		int centerY = static_cast<int>(y_ + size_ / 2);
+
+		// 縁取り：絵を黒(×0)にして種類の色を足す → 一色の影絵。8方向にずらして描く
+		SetDrawBright(0, 0, 0);
+		SetDrawAddColor(r, g, b);
+		for (int i = 0; i < kOutlineDirNum; i++)
+		{
+			DrawRotaGraph(centerX + kOutlineDirX[i] * kOutlineWidth, centerY + kOutlineDirY[i] * kOutlineWidth,
+				drawScale_, 0.0, handle, true, isLeft_);
+		}
+		SetDrawAddColor(0, 0, 0);	// 必ず元に戻す！
+
+		// 本体：敵の種類の色を絵に掛ける（絵の明るいところが、その色になる）
+		SetDrawBright(r, g, b);
+		DrawRotaGraph(centerX, centerY, drawScale_, 0.0, handle, true, isLeft_);	// 左向きなら反転する
 
 		SetDrawBright(255, 255, 255);	// 必ず元に戻す！（戻さないと、ほかの絵にも色が付く）
 	}
