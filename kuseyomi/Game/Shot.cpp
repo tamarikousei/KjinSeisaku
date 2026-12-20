@@ -22,7 +22,8 @@ Shot::Shot():
 	vx_(0.0f),
 	vy_(0.0f),
 	color_(0),
-	isExist_(false)
+	isExist_(false),
+	isRead_(false)
 {
 }
 
@@ -61,6 +62,7 @@ void Shot::FireAngle(float x, float y, float angle, float speed, unsigned int co
 
 	color_ = color;
 	isExist_ = true;
+	isRead_ = false;	// 読んだ弾なら撃ったあとに SetRead する
 }
 
 void Shot::FireTo(float x, float y, float targetX, float targetY, float speed, unsigned int color)

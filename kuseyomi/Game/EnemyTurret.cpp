@@ -12,6 +12,7 @@ namespace
 	constexpr int kDeployFrame = 60;		// 設置中（撃たない）
 	constexpr int kFirstShotDelay = 30;		// 設置後、最初に撃つまで
 	constexpr int kRadialNum = 8;			// 8方向
+	constexpr int kShotZoneNum = 1;			// 撃つたびに爆撃するマスの数
 	constexpr int kWarnFrame = 20;			// 撃つ前に光らせる時間
 	constexpr int kBlinkInterval = 6;		// 設置中の点滅
 	constexpr int kDeathFrame = 36;			// Enemy.cpp と同じ
@@ -52,6 +53,11 @@ void EnemyTurret::GetAimPos(const AimInfo& info, float& outX, float& outY) const
 int EnemyTurret::GetRadialNum() const
 {
 	return kRadialNum;
+}
+
+int EnemyTurret::GetShotZoneNum() const
+{
+	return kShotZoneNum;
 }
 
 void EnemyTurret::Draw() const

@@ -46,7 +46,7 @@ void Collision::CheckShotsToEnemies(ShotManager& shots, EnemyManager& enemies, i
 	}
 }
 
-bool Collision::CheckShotsToPlayer(ShotManager& shots, Player& player, int damage)
+bool Collision::CheckShotsToPlayer(ShotManager& shots, Player& player, int damage, int* readHit)
 {
 	bool isJustDodge = false;	// ダッシュですり抜けたか
 
@@ -66,7 +66,14 @@ bool Collision::CheckShotsToPlayer(ShotManager& shots, Player& player, int damag
 			}
 
 			shot.Erase();
+			int hpBefore = player.GetHP();
 			player.Hit(damage);	// 無敵中は Hit 側で無視
+
+			// 読んで撃った弾で本当に減ったときだけ数える
+			if (readHit != nullptr && shot.IsRead() && player.GetHP() < hpBefore)
+			{
+				(*readHit)++;
+			}
 		}
 	}
 	return isJustDodge;

@@ -12,7 +12,7 @@ enum class WaveEvent
 	AllClear,	// クリア
 };
 
-// ウェーブと区画の流れ（ウェーブ表・ボス出現・WAVE 表示・ボスの HP バー）
+// ウェーブと区画の流れ（区画の表・ボス出現・区画と WAVE のバナー・ボスの HP バー）
 class WaveManager
 {
 public:
@@ -21,7 +21,10 @@ public:
 
 	WaveManager();
 
-	void Init(EnemyManager& enemyManager);
+	// startArea：リトライのときの区画（0 ならふつうに始める）
+	void Init(EnemyManager& enemyManager, int startArea = 0);
+
+	static const wchar_t* GetAreaName(int area);	// 区画の名前（1 から）
 	WaveEvent Update(EnemyManager& enemyManager);
 	void Draw(EnemyManager& enemyManager) const;
 

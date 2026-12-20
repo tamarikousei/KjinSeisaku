@@ -5,7 +5,7 @@
 class LearnMap;
 
 // 解析画面：区画の終わりにゲームの上にかぶせる（決定で PopScene → ゲーム再開）
-// よくいる場所・よけ方のくせを見せる
+// よくいる場所・よけ方のくせ・読まれた率を見せる
 class AnalysisScene : public Scene
 {
 private:
@@ -25,15 +25,24 @@ private:
 	int dodgeRate_[DodgeMap::kDirNum];	// 向きごとの割合（%）
 	int topDodgeDir_;					// 一番多い向き
 
+	int readShot_;		// この区画で読んで撃たれた数
+	int readHit_;		// そのうち当たった数
+
+	bool isPad_;			// ボタン案内をパッド用にするか
+	int smallFontHandle_;	// ボタン案内の文字
+
 	void AnalyzePlace();
 	void AnalyzeDodge(const DodgeMap& dodgeMap);
 
 	void DrawHeatmap() const;	// 左：ミニマップ
 	void DrawPlace() const;		// 右上：よくいる場所
 	void DrawDodge() const;		// 右下：よけ方の棒グラフ
+	void DrawReadRate() const;	// 一番下：読まれた率
 
 public:
-	AnalysisScene(SceneController& ctrl, int clearArea, const LearnMap& learnMap, const DodgeMap& dodgeMap);
+	AnalysisScene(SceneController& ctrl, int clearArea, const LearnMap& learnMap, const DodgeMap& dodgeMap,
+		int readShot, int readHit);
+	~AnalysisScene();
 
 	void Update(Input& input) override;
 	void Draw() override;

@@ -15,7 +15,8 @@ public:
 	static void CheckShotsToEnemies(ShotManager& shots, EnemyManager& enemies, int damage);
 
 	// 敵の弾 → 自機（ダッシュですり抜けたら true ＝ 見切り）
-	static bool CheckShotsToPlayer(ShotManager& shots, Player& player, int damage);
+	// readHit：読んで撃った弾でダメージを受けたら +1（nullptr なら数えない）
+	static bool CheckShotsToPlayer(ShotManager& shots, Player& player, int damage, int* readHit = nullptr);
 
 	// 敵の体 → 自機（体当たり）
 	static void CheckEnemiesToPlayer(EnemyManager& enemies, Player& player, int damage);

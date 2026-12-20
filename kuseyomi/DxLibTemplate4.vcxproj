@@ -182,6 +182,9 @@
     <ClCompile Include="Game\AimAssist.cpp" />
     <ClCompile Include="Game\ZoneManager.cpp" />
     <ClCompile Include="Game\PlayerHud.cpp" />
+    <ClCompile Include="Scene\MenuList.cpp" />
+    <ClCompile Include="Scene\PauseScene.cpp" />
+    <ClCompile Include="Scene\ButtonGuide.cpp" />
     <ClCompile Include="Game\AimMarks.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -218,6 +221,10 @@
     <ClInclude Include="Game\AimAssist.h" />
     <ClInclude Include="Game\ZoneManager.h" />
     <ClInclude Include="Game\PlayerHud.h" />
+    <ClInclude Include="Game\PlayData.h" />
+    <ClInclude Include="Scene\MenuList.h" />
+    <ClInclude Include="Scene\PauseScene.h" />
+    <ClInclude Include="Scene\ButtonGuide.h" />
     <ClInclude Include="Game\AimMarks.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

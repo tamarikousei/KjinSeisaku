@@ -2,6 +2,7 @@
 #include "Enemy.h"
 
 // 設置型：よくいるマスに居座り、全方向に撃つ（設置中は点滅して撃たない）
+// 撃つたびに、自機のまわりのよくいるマスにゾーン爆撃を1つ置く
 class EnemyTurret : public Enemy
 {
 public:
@@ -14,6 +15,7 @@ public:
 
 	int GetRadialNum() const override;
 	bool IsStationary() const override { return true; }
+	int GetShotZoneNum() const override;	// 撃つたびに、よくいるマスを1つ爆撃
 
 private:
 	int handle_;

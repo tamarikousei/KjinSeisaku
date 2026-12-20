@@ -65,7 +65,7 @@ bool ShotManager::FireAngle(float centerX, float centerY, float angle, float spe
 	return true;
 }
 
-bool ShotManager::FireTo(float centerX, float centerY, float targetCenterX, float targetCenterY, float speed, unsigned int color)
+bool ShotManager::FireTo(float centerX, float centerY, float targetCenterX, float targetCenterY, float speed, unsigned int color, bool isRead)
 {
 	Shot* shot = FindFreeShot();
 	if (shot == nullptr) return false;	// 空きなし
@@ -73,6 +73,7 @@ bool ShotManager::FireTo(float centerX, float centerY, float targetCenterX, floa
 	float half = shot->GetSize() / 2.0f;
 	shot->FireTo(centerX - half, centerY - half,
 		targetCenterX - half, targetCenterY - half, speed, color);
+	shot->SetRead(isRead);
 	return true;
 }
 
