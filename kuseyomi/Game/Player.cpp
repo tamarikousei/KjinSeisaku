@@ -358,6 +358,12 @@ int Player::GetMaxHp() const
 	return kMaxHp;
 }
 
+void Player::SetHp(int hp)
+{
+	if (hp <= 0 || hp > kMaxHp) hp = kMaxHp;	// おかしな値なら満タン
+	hp_ = hp;
+}
+
 void Player::Hit(int damage)
 {
 	if (invincibleFrame_ > 0) return;	// 無敵中は無視

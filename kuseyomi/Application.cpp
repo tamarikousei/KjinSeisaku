@@ -36,6 +36,12 @@ bool Application::Init()
 		return false;
 	}
 	SetDrawScreen(DX_SCREEN_BACK);
+
+	// ドットフォント：このアプリの中だけで使えるように登録して、標準のフォントにする
+	if (AddFontResourceExW(Game::kFontPath, FR_PRIVATE, nullptr) > 0)
+	{
+		ChangeFont(Game::kFontName);
+	}
 	return true;
 }
 
@@ -70,6 +76,7 @@ void Application::Terminate()
 {
 	ImageManager::GetInstance().ReleaseAll();	// DxLib_End より先に
 	DxLib_End();
+	RemoveFontResourceExW(Game::kFontPath, FR_PRIVATE, nullptr);	// 登録したフォントを外す
 }
 
 const Size& Application::GetWindowSize() const

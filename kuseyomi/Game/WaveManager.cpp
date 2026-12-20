@@ -16,32 +16,39 @@ namespace
 	constexpr int kWavePerArea = WaveManager::kWavePerArea;
 	static_assert(kAreaMax == static_cast<int>(BossType::Num), "kAreaMax と BossType の数をそろえる");
 
-	// [区画][ウェーブ]：倒す数, 最大数, 狙撃%, 回避%, 設置%
-	constexpr WaveData kWaveTable[kAreaMax][kWavePerArea] =
+	// 区画1つ分の設定
+	struct AreaData
 	{
-		{	// 区画1：練習 → 狙撃
-			{  5, 3,  0,  0,  0 },
-			{  8, 4, 25,  0,  0 },
-		},
-		{	// 区画2：回避学習型
-			{  8, 4, 30,  0,  0 },
-			{ 10, 5, 35, 20,  0 },
-		},
-		{	// 区画3：設置型
-			{ 10, 5, 35, 20,  0 },
-			{ 12, 6, 35, 25, 15 },
-		},
-		{	// 区画4
-			{ 12, 6, 35, 25, 15 },
-			{ 13, 7, 40, 30, 15 },
-		},
-		{	// 区画5：最終
-			{ 13, 7, 40, 30, 15 },
-			{ 14, 8, 40, 30, 20 },
-		},
+		const wchar_t* name;	// 区画の名前（バナー・リザルトに出す）
+		const wchar_t* read;	// この区画で読まれるもの
+		WaveData waves[kWavePerArea];	// 倒す数, 最大数, 狙撃%, 回避%, 設置%
 	};
+
+	// 区画の表（調整はここだけ）。遮蔽物の配置はベータで足す
+	constexpr AreaData kAreaTable[kAreaMax] =
+	{
+		{ L"観測開始", L"居場所",
+			{ {  5, 3,  0,  0,  0 }, {  8, 4, 25,  0,  0 } } },	// 練習 → 狙撃
+		{ L"追跡", L"居場所・よけ方",
+			{ {  8, 4, 30,  0,  0 }, { 10, 5, 35, 20,  0 } } },	// 回避学習型
+		{ L"包囲", L"居場所・よけ方・よく行く場所",
+			{ { 10, 5, 35, 20,  0 }, { 12, 6, 35, 25, 15 } } },	// 設置型
+		{ L"鏡像", L"居場所・よけ方・よく行く場所",
+			{ { 12, 6, 35, 25, 15 }, { 13, 7, 40, 30, 15 } } },
+		{ L"中枢", L"すべて",
+			{ { 13, 7, 40, 30, 15 }, { 14, 8, 40, 30, 20 } } },	// 最終
+	};
+
+	const WaveData& GetWaveData(int area, int wave)
+	{
+		return kAreaTable[area - 1].waves[wave - 1];
+	}
 	constexpr int kWaveTimeFrame = 1800;	// 出現する時間（30秒）
 	constexpr int kWaveBannerFrame = 120;	// 「WAVE」表示（2秒）
+	constexpr int kBannerY = 260;			// バナーの一番上
+	constexpr int kBannerAreaSize = 36;		// 「AREA 1  観測開始」
+	constexpr int kBannerWaveSize = 24;		// 「WAVE 1/2」
+	constexpr int kBannerReadSize = 18;		// 「読まれるもの：…」
 
 	// ---- ボス ----
 	constexpr int kBossBannerFrame = 150;	// 「WARNING」表示（2.5秒）
@@ -61,9 +68,21 @@ WaveManager::WaveManager() :
 {
 }
 
-void WaveManager::Init(EnemyManager& enemyManager)
+void WaveManager::Init(EnemyManager& enemyManager, int startArea)
 {
-	enemyManager.SetWaveData(kWaveTable[area_ - 1][wave_ - 1]);
+	// リトライ：その区画の WAVE 1 から
+	if (startArea >= 1 && startArea <= kAreaMax)
+	{
+		area_ = startArea;
+		wave_ = 1;
+	}
+	enemyManager.SetWaveData(GetWaveData(area_, wave_));
+}
+
+const wchar_t* WaveManager::GetAreaName(int area)
+{
+	if (area < 1 || area > kAreaMax) return L"";
+	return kAreaTable[area - 1].name;
 }
 
 WaveEvent WaveManager::Update(EnemyManager& enemyManager)
@@ -119,7 +138,7 @@ void WaveManager::StartWave(EnemyManager& enemyManager)
 {
 	waveFrame_ = 0;
 	waveStartKill_ = enemyManager.GetKillCount();		// ここから数え直す
-	enemyManager.SetWaveData(kWaveTable[area_ - 1][wave_ - 1]);
+	enemyManager.SetWaveData(GetWaveData(area_, wave_));
 	enemyManager.SetSpawnEnabled(true);
 }
 
@@ -136,17 +155,40 @@ int WaveManager::GetWaveKill(const EnemyManager& enemyManager) const
 
 int WaveManager::GetKillTarget() const
 {
-	return kWaveTable[area_ - 1][wave_ - 1].killCount;
+	return GetWaveData(area_, wave_).killCount;
 }
 
 void WaveManager::Draw(EnemyManager& enemyManager) const
 {
 	DrawBoss(enemyManager);
 
-	// 開始直後だけ「WAVE 1/2」
-	if (waveFrame_ < kWaveBannerFrame)
+	// 開始直後だけバナー（区画の最初のウェーブは区画名と「読まれるもの」も）
+	if (waveFrame_ >= kWaveBannerFrame || isBossWave_) return;
+
+	auto drawCenter = [](int y, const wchar_t* text, unsigned int color, int size)
 	{
-		DrawFormatString(600, 300, GetColor(255, 255, 255), L"WAVE %d/%d", wave_, kWavePerArea);
+		int oldSize = GetFontSize();
+		SetFontSize(size);
+		int textW = GetDrawStringWidth(text, static_cast<int>(wcslen(text)));
+		DrawString((Game::kScreenWidth - textW) / 2, y, text, color);
+		SetFontSize(oldSize);	// 必ず戻す
+	};
+
+	int y = kBannerY;
+	wchar_t text[64];
+	if (wave_ == 1)
+	{
+		swprintf_s(text, L"AREA %d  %s", area_, GetAreaName(area_));
+		drawCenter(y, text, GetColor(203, 219, 252), kBannerAreaSize);
+		y += kBannerAreaSize + 12;
+	}
+	swprintf_s(text, L"WAVE %d/%d", wave_, kWavePerArea);
+	drawCenter(y, text, GetColor(255, 255, 255), kBannerWaveSize);
+	y += kBannerWaveSize + 10;
+	if (wave_ == 1)
+	{
+		swprintf_s(text, L"読まれるもの：%s", kAreaTable[area_ - 1].read);
+		drawCenter(y, text, GetColor(255, 140, 90), kBannerReadSize);
 	}
 }
 

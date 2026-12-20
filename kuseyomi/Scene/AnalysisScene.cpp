@@ -4,6 +4,8 @@
 #include "AnalysisScene.h"
 #include "../Game.h"
 #include "../Game/LearnMap.h"
+#include "../Game/PlayData.h"	// GetReadRate
+#include "ButtonGuide.h"
 #include <cwchar>	// wcslen, swprintf_s
 
 namespace
@@ -54,6 +56,10 @@ namespace
 	constexpr int kBarMaxW = 300;		// 一番長い棒
 	constexpr int kBarH = 16;
 
+	// ---- 一番下：読まれた率 ----
+	constexpr int kReadY = 600;
+	constexpr int kReadHighRate = 30;	// これ以上は赤（よく読まれている）
+
 	// 色（GetColor は DxLib 初期化後でないと使えないので関数にする）
 	unsigned int White() { return GetColor(255, 255, 255); }
 	unsigned int Gray() { return GetColor(170, 170, 190); }
@@ -83,7 +89,8 @@ namespace
 	}
 }
 
-AnalysisScene::AnalysisScene(SceneController& ctrl, int clearArea, const LearnMap& learnMap, const DodgeMap& dodgeMap) :
+AnalysisScene::AnalysisScene(SceneController& ctrl, int clearArea, const LearnMap& learnMap, const DodgeMap& dodgeMap,
+	int readShot, int readHit) :
 	Scene(ctrl),
 	frame_(0),
 	clearArea_(clearArea),
@@ -96,11 +103,20 @@ AnalysisScene::AnalysisScene(SceneController& ctrl, int clearArea, const LearnMa
 	hotRegionRate_(0),
 	hasDodgeData_(false),
 	dodgeRate_(),
-	topDodgeDir_(0)
+	topDodgeDir_(0),
+	readShot_(readShot),
+	readHit_(readHit),
+	isPad_(false),
+	smallFontHandle_(CreateFontToHandle(Game::kFontName, 18, 1, DX_FONTTYPE_NORMAL))
 {
 	// 記録は変わらないので最初に1回だけ集計
 	AnalyzePlace();
 	AnalyzeDodge(dodgeMap);
+}
+
+AnalysisScene::~AnalysisScene()
+{
+	DeleteFontToHandle(smallFontHandle_);
 }
 
 void AnalysisScene::AnalyzePlace()
@@ -159,6 +175,7 @@ void AnalysisScene::AnalyzeDodge(const DodgeMap& dodgeMap)
 void AnalysisScene::Update(Input& input)
 {
 	frame_++;
+	isPad_ = input.IsUsingPad();
 	if (frame_ < kInputLockFrame) return;
 
 	if (input.IsTriggered("ok"))
@@ -181,11 +198,13 @@ void AnalysisScene::Draw()
 	if (kShowMap) DrawHeatmap();
 	DrawPlace();
 	DrawDodge();
+	DrawReadRate();
 
-	// ---- 案内（点滅） ----
-	if (frame_ >= kInputLockFrame && (frame_ / kBlinkFrame) % 2 == 0)
+	// ---- 右下のボタン案内（リザルト・ポーズと同じ形）。ボタンを受けつけるようになってから出す ----
+	if (frame_ >= kInputLockFrame)
 	{
-		DrawCenterString(kGuideY, L"決定ボタンで次の区画へ", White(), 20);
+		std::vector<ButtonGuide::Item> items = { { "ok", L"次の区画へ" } };
+		ButtonGuide::Draw(Game::kScreenWidth - 60, Game::kScreenHeight - 60, items, isPad_, smallFontHandle_);
 	}
 }
 
@@ -290,4 +309,23 @@ void AnalysisScene::DrawDodge() const
 
 	int summaryY = kDodgeTopY + DodgeMap::kDirNum * kDodgeLineH + 10;
 	DrawFormatString(kInfoX, summaryY, Gray(), L"→ 「%s」へよけるくせを読まれています", kDirName[topDodgeDir_]);
+}
+
+void AnalysisScene::DrawReadRate() const
+{
+	// 「読まれた率 23%（読んだ攻撃 40 のうち 9 が命中）」
+	int y = kReadY;
+	DrawString(kInfoX, y, L"読まれた率", White());
+	if (readShot_ <= 0)
+	{
+		DrawString(kInfoX + 120, y, L"まだ読まれていません", Gray());
+		return;
+	}
+	int rate = GetReadRate(readShot_, readHit_);
+	unsigned int color = (rate >= kReadHighRate) ? GetColor(255, 90, 90) : Hot();	// 高いと赤
+	int oldSize = GetFontSize();
+	SetFontSize(kPlaceBigSize);
+	DrawFormatString(kInfoX + 120, y - 6, color, L"%d%%", rate);
+	SetFontSize(oldSize);	// 必ず戻す
+	DrawFormatString(kInfoX + 200, y, Gray(), L"（読んだ攻撃 %d のうち %d が命中）", readShot_, readHit_);
 }

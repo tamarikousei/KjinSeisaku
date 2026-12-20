@@ -10,6 +10,7 @@
 #include "../Game/PlayerGun.h"
 #include "../Game/ZoneManager.h"
 #include "../Game/PlayerHud.h"
+#include "../Game/PlayData.h"
 #include "../Vec2.h"
 
 class Enemy;
@@ -46,6 +47,24 @@ private:
 	int shakeFrame_;		// 画面の揺れの残り
 	int worldScreen_;		// ゲームの世界を描く画面（揺らすため。UI は描かない）
 
+	// ---- リトライ・成績 ----
+	AreaStartData areaStart_;	// 今の区画が始まったときの状態（リトライで戻す）
+	int killBase_;			// リトライ前までに倒した数（enemyManager_ の数に足す）
+	int readShot_;			// 読んで撃たれた数（合計）
+	int readHit_;			// そのうち当たった数（合計）
+	int areaReadShot_;		// この区画の分（解析画面に出す）
+	int areaReadHit_;
+
+	// ---- 連携（設置型でよけさせた先を、回避学習型が撃つ） ----
+	int comboFrame_;		// 設置型が撃ってから、連携で撃つまでの残り（0 なら連携なし）
+	int linkFrame_;			// 連携の線を描く残り
+	float linkFromX_;		// 連携の線（撃った敵 → 狙った場所）
+	float linkFromY_;
+	float linkToX_;
+	float linkToY_;
+
+	bool isUpdatedThisFrame_;	// このフレームに Update されたか（ポーズ中は false → 照準を描かない）
+
 	// ---- 状態ごとの Update / Draw ----
 	using UpdateFunc_t = void (GameScene::*)(Input&);
 	using DrawFunc_t = void (GameScene::*)();
@@ -54,8 +73,7 @@ private:
 
 	void FadeInUpdate(Input&);
 	void NormalUpdate(Input& input);
-	void EndWaitUpdate(Input&);			// 決着後の待ち
-	void FadeOutUpdate(Input&);			// → リザルトへ
+	void EndWaitUpdate(Input&);			// 決着後の待ち → リザルトを上に重ねる
 
 	void NormalDraw();
 	void FadeDraw();
@@ -66,12 +84,18 @@ private:
 	void EnemyShoot();					// 撃てる敵に撃たせる
 	void ShootFrom(const Enemy& enemy, const AimInfo& info);	// 敵1体から撃つ
 	void AddZones(int num, float playerX, float playerY);	// よくいるマスにゾーンを出す
+	void FireCombo(const AimInfo& info);	// 連携：回避学習型によけた先を撃たせる
 	void CheckHit();
+	void SaveAreaStart();				// 今の状態を「区画の始まり」として覚える
+	ResultData MakeResult() const;		// リザルトに渡すもの
+	void Setup(const AreaStartData* retry);	// コンストラクタの中身（retry が nullptr なら最初から）
+	void DrawLink();					// 連携の線
 	void DrawDebugInfo();				// 右上のデバッグ表示
 	void DrawSlowEffect();				// スロー中の見た目
 
 public:
 	GameScene(SceneController& ctrl);
+	GameScene(SceneController& ctrl, const AreaStartData& retry);	// リトライ：区画の始まりから
 	~GameScene();
 
 	void Update(Input& input) override;

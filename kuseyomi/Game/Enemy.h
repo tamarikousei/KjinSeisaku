@@ -72,6 +72,7 @@ public:
 	virtual int GetRadialNum() const { return 0; }	// 全方向の弾数（0 なら狙って1発）
 	virtual bool IsStationary() const { return false; }	// 動かない敵か
 	virtual int GetZoneNum() const { return 0; }	// 構えたときに光らせるマスの数（0 ならゾーン爆撃なし）
+	virtual int GetShotZoneNum() const { return 0; }	// 撃ったときに光らせるマスの数（設置型）
 
 	// 予告した弾のほかに撃つ弾の狙う場所（数を返す。最大 kExtraShotMax）
 	static constexpr int kExtraShotMax = 2;

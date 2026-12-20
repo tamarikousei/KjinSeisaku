@@ -46,6 +46,7 @@ public:
 
 	 int GetHP()const;
 	 int GetMaxHp()const;
+	 void SetHp(int hp);	// リトライで区画の始まりの HP に戻す
 
 	 void Hit(int damage);	// ダメージを受ける（無敵中は無視）
 

@@ -4,6 +4,7 @@
 #include "Player.h"
 #include "PlayerGun.h"
 #include "../Random.h"
+#include "../Game.h"
 
 namespace
 {
@@ -117,8 +118,8 @@ namespace
 }
 
 PlayerHud::PlayerHud() :
-	fontHandle_(CreateFontToHandle(nullptr, 12, 1, DX_FONTTYPE_NORMAL)),
-	bigFontHandle_(CreateFontToHandle(nullptr, kBigFontSize, 3, DX_FONTTYPE_NORMAL)),
+	fontHandle_(CreateFontToHandle(Game::kFontName, 12, 1, DX_FONTTYPE_NORMAL)),
+	bigFontHandle_(CreateFontToHandle(Game::kFontName, kBigFontSize, 3, DX_FONTTYPE_NORMAL)),
 	frame_(0),
 	lastHp_(0),
 	trailHp_(0.0f),
@@ -193,7 +194,7 @@ void PlayerHud::Draw(const Player& player, const PlayerGun& gun) const
 	int percent = (std::max)(player.GetHP(), 0) * 100 / maxHp;
 	DrawStringToHandle(left + kLabelX, top + kHeaderY, L"STATUS", ToColor(kMid), fontHandle_);
 	wchar_t text[32];
-	swprintf_s(text, L"INTEGRITY %3d%%", percent);
+	swprintf_s(text, L"LIFE %3d%%", percent);
 	int textW = GetDrawStringWidthToHandle(text, static_cast<int>(wcslen(text)), fontHandle_);
 	const Rgb& percentColor = (percent <= kLowRate * 100) ? kHit : kLight;
 	DrawStringToHandle(right - kLabelX - textW, top + kHeaderY, text, ToColor(percentColor), fontHandle_);

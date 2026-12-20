@@ -16,6 +16,8 @@ public:
 	float GetX() const { return x_; }
 	float GetY() const { return y_; }
 	bool IsExist() const { return isExist_; }
+	bool IsRead() const { return isRead_; }			// 読んで撃った弾か（読まれた率に使う）
+	void SetRead(bool isRead) { isRead_ = isRead; }
 	int GetSize() const;
 
 	void Fire(float x, float y);	// 真上に撃つ
@@ -34,6 +36,7 @@ private:
 	unsigned int color_;
 
 	bool isExist_;
+	bool isRead_;
 
 };
 

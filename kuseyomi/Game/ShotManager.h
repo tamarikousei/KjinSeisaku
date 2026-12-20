@@ -24,7 +24,8 @@ public:
 
 	// 撃つ（位置は真ん中で渡す。空きがなければ false）
 	bool FireAngle(float centerX, float centerY, float angle, float speed, unsigned int color);
-	bool FireTo(float centerX, float centerY, float targetCenterX, float targetCenterY, float speed, unsigned int color);
+	// isRead：読んで撃った弾（読まれた率に数える）
+	bool FireTo(float centerX, float centerY, float targetCenterX, float targetCenterY, float speed, unsigned int color, bool isRead = false);
 
 	Shots_t& GetShots();
 	const Shots_t& GetShots() const;
