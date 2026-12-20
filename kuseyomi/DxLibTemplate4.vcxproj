@@ -180,6 +180,8 @@
     <ClCompile Include="Game\WaveManager.cpp" />
     <ClCompile Include="Game\PlayerGun.cpp" />
     <ClCompile Include="Game\AimAssist.cpp" />
+    <ClCompile Include="Game\ZoneManager.cpp" />
+    <ClCompile Include="Game\PlayerHud.cpp" />
     <ClCompile Include="Game\AimMarks.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -214,6 +216,8 @@
     <ClInclude Include="Game\WaveManager.h" />
     <ClInclude Include="Game\PlayerGun.h" />
     <ClInclude Include="Game\AimAssist.h" />
+    <ClInclude Include="Game\ZoneManager.h" />
+    <ClInclude Include="Game\PlayerHud.h" />
     <ClInclude Include="Game\AimMarks.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

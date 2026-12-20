@@ -14,22 +14,12 @@ namespace
 	constexpr int kAmmoMax = PlayerGun::kAmmoMax;
 	constexpr int kReloadFrame = 90;		// リロード時間（1.5秒）
 
-	// 弾数の表示（HPバーの下）
-	constexpr int kAmmoX = 10;
-	constexpr int kAmmoY = 32;
-	constexpr int kAmmoW = 14;				// 1発分の四角
-	constexpr int kAmmoH = 14;
-	constexpr int kAmmoGap = 6;				// すき間
-
 	// 照準（絵は tools/make_cursor.ps1 で作る）
 	constexpr double kCursorScale = 2.0;	// 描く倍率
 	constexpr int kCursorSpread = 10;		// 真ん中からカギまで（px）
 	constexpr int kCursorKick = 4;			// 撃った瞬間に枠が開く量（px）
 	constexpr int kKickFrame = 6;			// 枠が戻るまで（連射の間隔より短く）
 	constexpr float kPadCursorDist = 120.0f;	// パッドのときの自機から照準まで
-	constexpr int kCursorGaugeW = 24;		// リロードゲージ（照準の下）
-	constexpr int kCursorGaugeH = 3;
-	constexpr int kCursorGaugeY = 20;		// 照準の真ん中からゲージまで
 }
 
 PlayerGun::PlayerGun() :
@@ -94,26 +84,10 @@ void PlayerGun::Update(const Input& input, const Player& player, ShotManager& sh
 	}
 }
 
-void PlayerGun::Draw() const
+float PlayerGun::GetReloadRate() const
 {
-	if (reloadFrame_ > 0)
-	{
-		// リロード中：ゲージ
-		int fullW = kAmmoMax * (kAmmoW + kAmmoGap) - kAmmoGap;
-		int doneW = fullW * (kReloadFrame - reloadFrame_) / kReloadFrame;
-		DrawBox(kAmmoX, kAmmoY, kAmmoX + fullW, kAmmoY + kAmmoH, GetColor(80, 80, 80), true);
-		DrawBox(kAmmoX, kAmmoY, kAmmoX + doneW, kAmmoY + kAmmoH, GetColor(255, 255, 0), true);
-		DrawString(kAmmoX + fullW + 8, kAmmoY, L"RELOAD", GetColor(255, 255, 0));
-		return;
-	}
-
-	// ふだん：残りは黄色、使った分は灰色
-	for (int i = 0; i < kAmmoMax; ++i)
-	{
-		int left = kAmmoX + i * (kAmmoW + kAmmoGap);
-		unsigned int color = (i < ammo_) ? GetColor(255, 255, 0) : GetColor(80, 80, 80);
-		DrawBox(left, kAmmoY, left + kAmmoW, kAmmoY + kAmmoH, color, true);
-	}
+	if (reloadFrame_ <= 0) return 1.0f;
+	return static_cast<float>(kReloadFrame - reloadFrame_) / kReloadFrame;
 }
 
 void PlayerGun::DrawCursor(const Player& player) const
@@ -159,14 +133,4 @@ void PlayerGun::DrawCursor(const Player& player) const
 	DrawRotaGraph(cx, cy, kCursorScale, 0.0, dotHandle_, true);
 
 	SetDrawBright(255, 255, 255);	// 必ず元に戻す！
-
-	// リロード中：照準の下に、黄色でうまっていくゲージを出す（目を照準からはなさなくていいように）
-	if (reloadFrame_ > 0)
-	{
-		int left = cx - kCursorGaugeW / 2;
-		int top = cy + kCursorGaugeY;
-		int doneW = kCursorGaugeW * (kReloadFrame - reloadFrame_) / kReloadFrame;	// たまった割合（0 → 幅）
-		DrawBox(left - 1, top - 1, left + kCursorGaugeW + 1, top + kCursorGaugeH + 1, GetColor(34, 32, 52), true);	// ふち
-		DrawBox(left, top, left + doneW, top + kCursorGaugeH, GetColor(255, 255, 0), true);
-	}
 }

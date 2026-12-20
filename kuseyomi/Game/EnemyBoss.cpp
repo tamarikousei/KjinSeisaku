@@ -2,13 +2,18 @@
 #include "LearnMap.h"
 #include "DodgeMap.h"
 #include "../Game.h"
+#include "../Random.h"
 #include "EnemyBoss.h"
 
 namespace
 {
 	constexpr int kSize = 96;  // 当たり判定
-	constexpr float kLeftX = 100.0f;	// 往復の左端
-	constexpr float kRightX = Game::kScreenWidth - 100.0f - kSize;	// 往復の右端
+
+	// 動ける範囲（左上の座標）
+	constexpr float kMoveLeft = 100.0f;
+	constexpr float kMoveRight = Game::kScreenWidth - 100.0f - kSize;
+	constexpr float kMoveTop = 40.0f;
+	constexpr float kMoveBottom = 200.0f;	// これより下には来ない（体当たりを理不尽にしない）
 
 	constexpr int kBossFrameSize = 72;		// 1コマの大きさ
 	constexpr double kBossDrawScale = 2.0;	// 描く倍率
@@ -17,7 +22,8 @@ namespace
 	constexpr int kShotInterval = 20;		// ふだん
 	constexpr int kAngryShotInterval = 5;	// 怒り
 
-	constexpr float kLeadDist = 80.0f;	// 回避読み：よけた先の距離
+	constexpr int kZoneNum = 2;			// 狙撃のときに光らせるマスの数
+	constexpr int kAngryZoneNum = 3;	// 怒り
 
 	constexpr int kPatternMax = 3;	// 攻撃の順番の最大の長さ
 
@@ -33,17 +39,18 @@ namespace
 		int angryRadialNum;
 		int patternNum;			// 攻撃の順番の長さ
 		BossAttack pattern[kPatternMax];	// 攻撃の順番
+		BossMove move;			// 動き方
 	};
 
 	// ボスの表（BossType の順。調整はここだけ）
 	constexpr BossData kBossTable[static_cast<int>(BossType::Num)] =
 	{
-		// 名前              絵           HP   速さ  怒り  全方向 怒り  数  攻撃の順番
-		{ L"LOCATOR",       L"locator",   40, 2.0f, 3.0f,  0,  0, 1, { BossAttack::Cell } },
-		{ L"TRACKER",       L"tracker",   50, 2.5f, 3.5f,  0,  0, 1, { BossAttack::Lead } },
-		{ L"FORTRESS",      L"fortress",  60, 1.0f, 1.8f, 16, 18, 1, { BossAttack::Radial } },
-		{ L"MIRROR",        L"mirror",    75, 2.5f, 3.5f,  0,  0, 2, { BossAttack::Cell, BossAttack::Lead } },
-		{ L"ANALYZER CORE", L"core",     100, 2.0f, 3.5f, 12, 18, 3, { BossAttack::Cell, BossAttack::Lead, BossAttack::Radial } },
+		// 名前              絵           HP   速さ  怒り  全方向 怒り  数  攻撃の順番                                                 動き方
+		{ L"LOCATOR",       L"locator",   40, 2.0f, 3.0f,  0,  0, 1, { BossAttack::Cell },                                         BossMove::Hotspot },
+		{ L"TRACKER",       L"tracker",   50, 2.5f, 3.5f,  0,  0, 1, { BossAttack::Lead },                                         BossMove::Random },
+		{ L"FORTRESS",      L"fortress",  60, 1.0f, 1.8f, 16, 18, 1, { BossAttack::Radial },                                       BossMove::Random },
+		{ L"MIRROR",        L"mirror",    75, 2.5f, 3.5f,  0,  0, 2, { BossAttack::Cell, BossAttack::Lead },                       BossMove::Random },
+		{ L"ANALYZER CORE", L"core",     100, 2.0f, 3.5f, 12, 18, 3, { BossAttack::Cell, BossAttack::Lead, BossAttack::Radial },   BossMove::Random },
 	};
 
 	const BossData& GetData(BossType type)
@@ -52,10 +59,12 @@ namespace
 	}
 }
 
-EnemyBoss::EnemyBoss(float x, float y, BossType type):
+EnemyBoss::EnemyBoss(float x, float y, BossType type, const LearnMap* learnMap):
 	Enemy(x, y, kSize, GetData(type).hp, GetColor(200, 0, 255), GetData(type).speed),
 	type_(type),
-	isMoveRight_(true),
+	learnMap_(learnMap),
+	targetX_(x),
+	targetY_(y),
 	patternIndex_(0),
 	attack_(GetData(type).pattern[0]),
 	isAngry_(false)
@@ -67,6 +76,8 @@ EnemyBoss::EnemyBoss(float x, float y, BossType type):
 	LoadAnim(EnemyAnim::Die, base + L"_die.png", 9, kBossFrameSize);
 	fireFrame_ = 5;	// 5コマ目で撃つ
 	drawScale_ = kBossDrawScale;
+
+	PickTarget();
 }
 
 int EnemyBoss::GetMaxHp() const
@@ -90,21 +101,29 @@ void EnemyBoss::Update()
 		speed_ = GetData(type_).angrySpeed;
 	}
 
-	// 左右の端を往復
-	float targetX;
-	if (isMoveRight_)
+	if (MoveTo(targetX_, targetY_))
 	{
-		targetX = kRightX;
+		PickTarget();	// 着いたら次へ
 	}
-	else
+}
+
+void EnemyBoss::PickTarget()
+{
+	// 高さはどの動き方でもランダム
+	targetY_ = Random::Float(kMoveTop, kMoveBottom);
+
+	// Hotspot：自機が一番よくいるマスの列の上へ（記録がなければランダム）
+	float hotX, hotY;
+	if (GetData(type_).move == BossMove::Hotspot &&
+		learnMap_ != nullptr && learnMap_->GetHottestPos(hotX, hotY))
 	{
-		targetX = kLeftX;
+		targetX_ = hotX - kSize / 2.0f;	// マスの真ん中にボスの真ん中を合わせる
+		if (targetX_ < kMoveLeft) targetX_ = kMoveLeft;
+		if (targetX_ > kMoveRight) targetX_ = kMoveRight;
+		return;
 	}
 
-	if (MoveTo(targetX, y_))
-	{
-		isMoveRight_ = !isMoveRight_;	// 着いたら折り返す
-	}
+	targetX_ = Random::Float(kMoveLeft, kMoveRight);
 }
 
 unsigned int EnemyBoss::GetBodyColor() const
@@ -132,20 +151,21 @@ void EnemyBoss::GetAimPos(const AimInfo &info, float &outX, float &outY) const
 {
 	if (attack_ == BossAttack::Cell)
 	{
-		// よくいるマスを狙う
-		if (info.learnMap_.PickTargetPos(outX, outY))
+		// 自機のまわりの、よくいるマスを狙う
+		if (info.learnMap_.PickTargetPos(info.playerX_, info.playerY_, outX, outY))
 		{
 			return;
 		}
 	}
 	else if (attack_ == BossAttack::Lead)
 	{
-		// よけた先を狙う
-		float dirX, dirY;
-		if (info.dodgeMap_.PickDir(dirX, dirY))
+		// 本命：一番よくよける向きの先（予告する弾）
+		float dirX[1], dirY[1];
+		if (info.dodgeMap_.PickTopDirs(1, dirX, dirY) > 0)
 		{
-			outX = info.playerX_ + dirX * kLeadDist;
-			outY = info.playerY_ + dirY * kLeadDist;
+			float lead = CalcLeadDist(info);
+			outX = info.playerX_ + dirX[0] * lead;
+			outY = info.playerY_ + dirY[0] * lead;
 			return;
 		}
 	}
@@ -169,6 +189,39 @@ int EnemyBoss::GetRadialNum() const
 {
 	if (attack_ != BossAttack::Radial) return 0;
 	return isAngry_ ? GetData(type_).angryRadialNum : GetData(type_).radialNum;
+}
+
+int EnemyBoss::GetExtraShots(const AimInfo& info, float outX[], float outY[]) const
+{
+	if (attack_ != BossAttack::Lead) return 0;
+
+	float dirX[2], dirY[2];
+	int dirNum = info.dodgeMap_.PickTopDirs(2, dirX, dirY);
+	if (dirNum == 0) return 0;	// 記録なし：本命の弾が自機を狙うので足さない
+
+	int num = 0;
+
+	// 2番目によくよける向きの先
+	if (dirNum >= 2)
+	{
+		float lead = CalcLeadDist(info);
+		outX[num] = info.playerX_ + dirX[1] * lead;
+		outY[num] = info.playerY_ + dirY[1] * lead;
+		num++;
+	}
+
+	// 今いる場所（よけなかったとき用）
+	outX[num] = info.playerX_;
+	outY[num] = info.playerY_;
+	num++;
+
+	return num;
+}
+
+int EnemyBoss::GetZoneNum() const
+{
+	if (attack_ != BossAttack::Cell) return 0;
+	return isAngry_ ? kAngryZoneNum : kZoneNum;
 }
 
 void EnemyBoss::OnShot()

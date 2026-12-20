@@ -2,14 +2,28 @@
 #include "DxLib.h"
 #include "../Random.h"
 
-bool LearnMap::PickTargetPos(float& outX, float& outY) const
+float LearnMap::GetWeight(int row, int col, float centerX, float centerY) const
+{
+	// マスの真ん中
+	float cellX = col * kCellSize + kCellSize / 2.0f;
+	float cellY = row * kCellSize + kCellSize / 2.0f;
+
+	// 自機からマスまでのずれ
+	float dx = cellX - centerX;
+	float dy = cellY - centerY;
+	if (dx * dx + dy * dy > kPickRadius * kPickRadius) return 0.0f;	// 遠いマスはくじに入れない
+
+	return count_[row][col] * count_[row][col];	// 近いマスは回数の2乗（今までと同じ重み）
+}
+
+bool LearnMap::PickTargetPos(float centerX, float centerY, float& outX, float& outY) const
 {
 	float total = 0.0f;
 	for (int row = 0; row < kRows; row++)
 	{
 		for (int col = 0; col < kCols; col++)
 		{
-			total += count_[row][col]*count_[row][col];	// 2乗で重み付け
+			total += GetWeight(row, col, centerX, centerY);	// 近いマスだけ、2乗で重み付け
 		}
 	}
 	if (total <= 0.0f) return false;	// 記録なし
@@ -20,7 +34,7 @@ bool LearnMap::PickTargetPos(float& outX, float& outY) const
 	{
 		for (int col = 0; col < kCols; col++)
 		{
-			r -= count_[row][col]*count_[row][col];
+			r -= GetWeight(row, col, centerX, centerY);
 			if (r < 0.0f)
 			{
 				// マスの真ん中
@@ -33,6 +47,41 @@ bool LearnMap::PickTargetPos(float& outX, float& outY) const
 
 	// 小数の誤差で外れたときは一番多いマス
 	return GetHottestPos(outX, outY);
+}
+
+int LearnMap::PickHotCells(float centerX, float centerY, int maxNum, float outX[], float outY[]) const
+{
+	bool isUsed[kRows][kCols] = {};	// もう選んだマス
+	int found = 0;
+
+	// まだ選んでいない中で一番重いマスを、1つずつ選ぶ
+	while (found < maxNum)
+	{
+		float bestWeight = kHotCellMin * kHotCellMin;	// 重みは回数の2乗なので、2乗で比べる
+		int bestRow = -1;
+		int bestCol = -1;
+		for (int row = 0; row < kRows; row++)
+		{
+			for (int col = 0; col < kCols; col++)
+			{
+				if (isUsed[row][col]) continue;
+				float weight = GetWeight(row, col, centerX, centerY);
+				if (weight >= bestWeight)
+				{
+					bestWeight = weight;
+					bestRow = row;
+					bestCol = col;
+				}
+			}
+		}
+		if (bestRow < 0) break;	// もう候補がない
+
+		isUsed[bestRow][bestCol] = true;
+		outX[found] = static_cast<float>(bestCol * kCellSize);
+		outY[found] = static_cast<float>(bestRow * kCellSize);
+		found++;
+	}
+	return found;
 }
 
 LearnMap::LearnMap()

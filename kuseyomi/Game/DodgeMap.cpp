@@ -69,6 +69,37 @@ bool DodgeMap::PickDir(float &outX, float &outY) const
 	return true;
 }
 
+int DodgeMap::PickTopDirs(int maxNum, float outX[], float outY[]) const
+{
+	bool isUsed[kDirNum] = {};
+	isUsed[kStopIndex] = true;	// 止まるは「今いる場所」の弾で狙うので入れない
+	int found = 0;
+
+	// まだ選んでいない中で一番多い向きを、1つずつ選ぶ
+	while (found < maxNum)
+	{
+		float bestCount = kTopDirMin;
+		int bestIndex = -1;
+		for (int i = 0; i < kDirNum; i++)
+		{
+			if (isUsed[i]) continue;
+			if (count_[i] >= bestCount)
+			{
+				bestCount = count_[i];
+				bestIndex = i;
+			}
+		}
+		if (bestIndex < 0) break;	// もう候補がない
+
+		isUsed[bestIndex] = true;
+		float angle = bestIndex * (DX_PI_F / 4.0f);	// 45度ずつ
+		outX[found] = cosf(angle);
+		outY[found] = sinf(angle);
+		found++;
+	}
+	return found;
+}
+
 int DodgeMap::ToIndex(float moveX, float moveY)
 {
 	// ほぼ動いていなければ「止まる」

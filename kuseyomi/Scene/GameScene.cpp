@@ -27,6 +27,9 @@ namespace
 	constexpr float kEnemyShotSpeed = 5.0f;
 	constexpr int kEnemyShotDamage = 10;
 	constexpr int kEnemyBodyDamage = 10;		// 体当たり
+	constexpr int kZoneDamage = 15;			// ゾーン爆撃（予告が長いぶん弾より痛い）
+	constexpr int kShakeFrame = 10;			// 爆発で画面が揺れる長さ
+	constexpr float kShakePower = 6.0f;		// 揺れの大きさ（px。だんだん小さく）
 
 	constexpr int kRecordInterval = 6;		// 記録の間隔（0.1秒）
 	constexpr float kDodgeNearDist = 150.0f;	// この距離に敵の弾があるときだけよけ方を記録
@@ -51,7 +54,7 @@ namespace
 	constexpr bool kDebugInvincible = kIsDebugBuild;	// 無敵（未使用）
 
 	// ---- デバッグ表示（右上） ----
-	constexpr bool kDebugInfo = kIsDebugBuild;
+	constexpr bool kDebugInfo = false;	// 12/20 一旦オフ（戻すときは kIsDebugBuild）
 	constexpr int kDebugW = 300;
 	constexpr int kDebugX = Game::kScreenWidth - kDebugW - 10;
 	constexpr int kDebugY = 10;
@@ -113,6 +116,8 @@ void GameScene::NormalUpdate(Input& input)
 		isEnemyFrame = (slowFrame_ % 2 == 0);
 	}
 
+	if (shakeFrame_ > 0) shakeFrame_--;
+
 	// デバッグ表示用に入力を写しておく
 	debugIsPad_ = input.IsUsingPad();
 	debugLeftStick_ = input.GetLeftStick();
@@ -120,6 +125,7 @@ void GameScene::NormalUpdate(Input& input)
 
 	RecordPlayer();
 	gun_.Update(input, player_, playerShots_);
+	hud_.Update(player_);
 	playerShots_.Update();
 
 	if (isEnemyFrame)
@@ -127,6 +133,10 @@ void GameScene::NormalUpdate(Input& input)
 		enemyManager_.Update();
 		EnemyShoot();
 		enemyShots_.Update();
+		if (zones_.Update() > 0)
+		{
+			shakeFrame_ = kShakeFrame;	// 爆発したら画面を揺らす
+		}
 	}
 
 	CheckHit();
@@ -230,7 +240,7 @@ void GameScene::EnemyShoot()
 	float playerCenterX = player_.GetX() + player_.GetSize() / 2.0f;
 	float playerCenterY = player_.GetY() + player_.GetSize() / 2.0f;
 
-	AimInfo info = { playerCenterX, playerCenterY, learnMap_, dodgeMap_ };
+	AimInfo info = { playerCenterX, playerCenterY, learnMap_, dodgeMap_, kEnemyShotSpeed, player_.GetSpeed() };
 
 	for (auto& enemy : enemyManager_.GetEnemies())
 	{
@@ -249,6 +259,13 @@ void GameScene::EnemyShoot()
 			float aimX, aimY;
 			enemy->GetAimPos(info, aimX, aimY);
 			enemy->LockAim(aimX, aimY, playerCenterX, playerCenterY);
+
+			// ゾーン爆撃（ボスの狙撃の番）：構えと同時によくいるマスを光らせる
+			int zoneNum = enemy->GetZoneNum();
+			if (zoneNum > 0)
+			{
+				AddZones(zoneNum, playerCenterX, playerCenterY);
+			}
 		}
 
 		// 構え中は狙う方を向く
@@ -297,6 +314,37 @@ void GameScene::ShootFrom(const Enemy& enemy, const AimInfo& info)
 	}
 
 	enemyShots_.FireTo(centerX, centerY, aimX, aimY, kEnemyShotSpeed, enemy.GetShotColor());
+
+	// 予告した弾のほかの弾（ボスの回避読み：逃げ道をふさぐ）
+	float extraX[Enemy::kExtraShotMax];
+	float extraY[Enemy::kExtraShotMax];
+	int extraNum = enemy.GetExtraShots(info, extraX, extraY);
+	for (int i = 0; i < extraNum; i++)
+	{
+		enemyShots_.FireTo(centerX, centerY, extraX[i], extraY[i], kEnemyShotSpeed, enemy.GetShotColor());
+	}
+}
+
+void GameScene::AddZones(int num, float playerX, float playerY)
+{
+	if (num > ZoneManager::kZoneMax) num = ZoneManager::kZoneMax;
+
+	float cellX[ZoneManager::kZoneMax];
+	float cellY[ZoneManager::kZoneMax];
+	int found = learnMap_.PickHotCells(playerX, playerY, num, cellX, cellY);
+
+	// 記録がないときは今いるマス
+	if (found == 0)
+	{
+		cellX[0] = static_cast<float>(static_cast<int>(playerX / LearnMap::kCellSize) * LearnMap::kCellSize);
+		cellY[0] = static_cast<float>(static_cast<int>(playerY / LearnMap::kCellSize) * LearnMap::kCellSize);
+		found = 1;
+	}
+
+	for (int i = 0; i < found; i++)
+	{
+		zones_.Add(cellX[i], cellY[i]);
+	}
 }
 
 void GameScene::CheckHit()
@@ -317,6 +365,14 @@ void GameScene::CheckHit()
 	// C：敵の体 → 自機
 	Collision::CheckEnemiesToPlayer(enemyManager_, player_, kEnemyBodyDamage);
 
+	// D：ゾーン爆撃 → 自機（ダッシュ中は弾と同じくすり抜ける）
+	float playerCenterX = player_.GetX() + player_.GetSize() / 2.0f;
+	float playerCenterY = player_.GetY() + player_.GetSize() / 2.0f;
+	if (!player_.IsDashing() && zones_.IsHit(playerCenterX, playerCenterY, player_.GetSize() / 2.0f))
+	{
+		player_.Hit(kZoneDamage);
+	}
+
 	if (!player_.IsExist())
 	{
 		isGameOver_ = true;
@@ -327,9 +383,14 @@ void GameScene::CheckHit()
 
 void GameScene::NormalDraw()
 {
+	// ---- ゲームの世界：揺らすので、一度 worldScreen_ に描いてからずらして写す ----
+	SetDrawScreen(worldScreen_);
+	ClearDrawScreen();
+
 	background_.Draw();
 
 	learnMap_.DrawDebug();	// ヒートマップ
+	zones_.DrawUnder(playFrame_);	// ゾーン爆撃の予告・焦げ跡
 	AimMarks::Draw(enemyManager_.GetEnemies(), playFrame_);	// 予告
 
 	player_.Draw();
@@ -338,14 +399,24 @@ void GameScene::NormalDraw()
 	enemyManager_.Draw();
 	enemyShots_.Draw();
 
+	zones_.DrawOver();	// 爆発は一番上
+
+	SetDrawScreen(DX_SCREEN_BACK);
+	int shakeX = 0;
+	int shakeY = 0;
+	if (shakeFrame_ > 0)
+	{
+		float power = kShakePower * shakeFrame_ / kShakeFrame;	// だんだん小さく
+		shakeX = static_cast<int>(Random::Float(-power, power));
+		shakeY = static_cast<int>(Random::Float(-power, power));
+	}
+	DrawGraph(shakeX, shakeY, worldScreen_, false);
+
+	// ---- ここから下は揺らさない（画面の効果・UI） ----
 	DrawSlowEffect();
 
 
-	// HP バー
-	DrawBox(10,10,250,26,GetColor(80,80,80),true);
-	int hpWidth = 240*player_.GetHP()/player_.GetMaxHp();
-	DrawBox(10,10,10+hpWidth,26,GetColor(0,255,0),true);
-	gun_.Draw();
+	hud_.Draw(player_, gun_);	// 左上：HP と弾数
 	waveManager_.Draw(enemyManager_);
 	DrawDebugInfo();
 	gun_.DrawCursor(player_);	// 照準は一番上に描く
@@ -490,6 +561,8 @@ GameScene::GameScene(SceneController& ctrl) :
 	isClear_(false),
 	slowFrame_(0),
 	isJustDodgeUsed_(false),
+	shakeFrame_(0),
+	worldScreen_(MakeScreen(Game::kScreenWidth, Game::kScreenHeight)),
 	update_(&GameScene::FadeInUpdate),	// 最初はフェードイン
 	draw_(&GameScene::FadeDraw)
 {
@@ -506,6 +579,7 @@ GameScene::GameScene(SceneController& ctrl) :
 	prevRecordX_ = player_.GetX();
 	prevRecordY_ = player_.GetY();
 	background_.Init();
+	hud_.Init(player_);
 
 	enemyManager_.SetLearnMap(&learnMap_);	// 設置型の出現位置用
 
@@ -518,6 +592,7 @@ GameScene::GameScene(SceneController& ctrl) :
 GameScene::~GameScene()
 {
 	player_.End();
+	DeleteGraph(worldScreen_);
 
 	// タイトルやリザルトに戻ったら、カーソルをまた出す
 	SetMouseDispFlag(TRUE);

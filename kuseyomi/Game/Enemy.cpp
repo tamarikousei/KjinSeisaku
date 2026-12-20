@@ -22,6 +22,10 @@ namespace
 	constexpr int kOutlineDirNum = 8;	// ずらす方向の数
 	constexpr int kOutlineDirX[kOutlineDirNum] = { -1, 0, 1, -1, 1, -1, 0, 1 };
 	constexpr int kOutlineDirY[kOutlineDirNum] = { -1, -1, -1, 0, 0, 1, 1, 1 };
+
+	// 先読みの距離（CalcLeadDist）
+	constexpr float kLeadMin = 60.0f;	// 近いときも最低これだけ先
+	constexpr float kLeadMax = 180.0f;	// 遠いときもこれ以上は先にしない（ずっと動き続けるとは限らない）
 }
 
 Enemy::Enemy(float x, float y, int size, int hp, unsigned int color, float speed) :
@@ -120,6 +124,18 @@ bool Enemy::MoveTo(float targetX, float targetY)
 		x_ += dx / dist * speed_;
 		y_ += dy / dist * speed_;
 		return false;
+}
+
+float Enemy::CalcLeadDist(const AimInfo& info) const
+{
+	// 弾が届くまでのフレーム数 ＝ 距離 ÷ 弾の速さ
+	float dx = info.playerX_ - (x_ + size_ / 2.0f);
+	float dy = info.playerY_ - (y_ + size_ / 2.0f);
+	float travelFrame = sqrtf(dx * dx + dy * dy) / info.shotSpeed_;
+
+	// その間に自機が動ける距離
+	float lead = info.playerSpeed_ * travelFrame;
+	return std::clamp(lead, kLeadMin, kLeadMax);
 }
 
 void Enemy::UpdateDying()

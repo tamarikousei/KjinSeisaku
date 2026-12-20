@@ -44,8 +44,8 @@ void EnemySniper::PickTarget()
 }
 void EnemySniper::GetAimPos(const AimInfo &info, float &outX, float &outY) const
 {
-	// よくいるマスをくじ引き
-	if(info.learnMap_.PickTargetPos(outX,outY))
+	// 自機のまわりの、よくいるマスをくじ引き
+	if(info.learnMap_.PickTargetPos(info.playerX_, info.playerY_, outX, outY))
 	{
 		return;
 	}

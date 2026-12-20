@@ -38,6 +38,7 @@ public:
 	 float GetX() const { return x_; }
 	 float GetY() const { return y_; }
 	 float GetAngle() const { return angle_; }
+	 float GetSpeed() const { return speed_; }
 	 void SetAngle(float angle);	// 照準の向きを外から変える（照準アシスト用）
 	 bool IsExist() const { return isExist_; }
 	 bool IsDashing() const { return dashFrame_ > 0; }

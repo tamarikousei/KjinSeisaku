@@ -165,5 +165,5 @@ void EnemyManager::SpawnBoss(BossType type)
 	constexpr float kBossY = 60.0f;	// 出現の高さ
 
 	float x = Game::kScreenWidth / 2.0f - kBossHalf;
-	enemies_.push_back(std::make_shared<EnemyBoss>(x, kBossY, type));
+	enemies_.push_back(std::make_shared<EnemyBoss>(x, kBossY, type, learnMap_));
 }

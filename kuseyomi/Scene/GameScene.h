@@ -8,6 +8,8 @@
 #include "../Game/Background.h"
 #include "../Game/WaveManager.h"
 #include "../Game/PlayerGun.h"
+#include "../Game/ZoneManager.h"
+#include "../Game/PlayerHud.h"
 #include "../Vec2.h"
 
 class Enemy;
@@ -28,6 +30,8 @@ private:
 	Background background_;
 	WaveManager waveManager_;
 	PlayerGun gun_;
+	ZoneManager zones_;					// 予測ゾーン爆撃
+	PlayerHud hud_;						// 左上の HP と弾数
 
 	// ---- デバッグ表示用（Update で写す） ----
 	bool debugIsPad_;
@@ -39,6 +43,8 @@ private:
 	bool isClear_;
 	int slowFrame_;			// スローの残り
 	bool isJustDodgeUsed_;	// このダッシュで見切り済みか
+	int shakeFrame_;		// 画面の揺れの残り
+	int worldScreen_;		// ゲームの世界を描く画面（揺らすため。UI は描かない）
 
 	// ---- 状態ごとの Update / Draw ----
 	using UpdateFunc_t = void (GameScene::*)(Input&);
@@ -59,6 +65,7 @@ private:
 	bool IsEnemyShotNear() const;
 	void EnemyShoot();					// 撃てる敵に撃たせる
 	void ShootFrom(const Enemy& enemy, const AimInfo& info);	// 敵1体から撃つ
+	void AddZones(int num, float playerX, float playerY);	// よくいるマスにゾーンを出す
 	void CheckHit();
 	void DrawDebugInfo();				// 右上のデバッグ表示
 	void DrawSlowEffect();				// スロー中の見た目

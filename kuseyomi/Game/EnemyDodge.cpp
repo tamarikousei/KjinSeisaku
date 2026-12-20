@@ -4,11 +4,6 @@
 #include "../Random.h"
 #include "../Game.h"
 
-namespace
-{
-	constexpr float kLeadDist = 80.0f;	// よけた先の距離（自機 4px × 20フレーム）
-}
-
 // 43px / HP3 / 緑（よけ方を読む） / 2.0px
 EnemyDodge::EnemyDodge(float x, float y)
 	: Enemy(x, y, 43, 3, GetColor(80, 255, 140), 2.0f)
@@ -45,8 +40,9 @@ void EnemyDodge::GetAimPos(const AimInfo &info, float &outX, float &outY) const
 	// よけ方をくじ引き → その先を狙う
 	if (info.dodgeMap_.PickDir(dirX, dirY))
 	{
-		outX = info.playerX_ + dirX * kLeadDist;
-		outY = info.playerY_ + dirY * kLeadDist;
+		float lead = CalcLeadDist(info);	// 弾が届くまでに動ける距離
+		outX = info.playerX_ + dirX * lead;
+		outY = info.playerY_ + dirY * lead;
 	}
 	else
 	{

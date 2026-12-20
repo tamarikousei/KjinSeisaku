@@ -133,6 +133,7 @@ GameScene の中にも、さらに小さな状態があります。
                 |                       | 「WAVE 1/2」、ボスの HP バー・「WARNING」
   PlayerGun     | Game/PlayerGun.cpp    | 連射・弾数・リロード、弾数の表示、照準（マウスカーソルの代わり）
   AimMarks      | Game/AimMarks.cpp     | 予告の見た目（光るマス・矢印・照準）
+  PlayerHud     | Game/PlayerHud.cpp    | 左上のパネル：HP（10ブロック）と弾数（12/20 に PlayerGun::Draw と GameScene の HP バーから引っ越し）
   AimAssist     | Game/AimAssist.cpp    | パッドの照準アシスト（スティックから ±20° の中で一番近い向きの敵に合わせる）
   Collision    | Game/Collision.cpp    | 当たり判定（前から分けてあった）
 
@@ -436,8 +437,10 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
 
 【回避学習型】EnemyDodge（見た目：Creeper、緑、HP 3）
   動き：普通の敵と同じ
-  狙う：DodgeMap のくじで「よける向き」を選び、自機 ＋ 向き × 80px の場所
-       （80px ＝ 自機の速さ 4px × 20フレーム。よけ始めてから約0.3秒後にいそうな場所）
+  狙う：DodgeMap のくじで「よける向き」を選び、自機 ＋ 向き × 先読みの距離 の場所
+       先読みの距離は Enemy::CalcLeadDist（12/20 に 80px 固定から変えた）：
+         弾が届くまでのフレーム数（距離 ÷ 弾の速さ）× 自機の速さ。60〜180px に収める
+         例：400px 先から撃つ → 400 ÷ 5 ＝ 80フレーム × 4px ＝ 320 → 上限で 180px
        「止まる」が選ばれたときは、向きが (0, 0) なので、自機の真ん中を撃ちます。
   予告：自機から「よけた先」への緑の矢印（AimStyle::Lead）
   役目：「いつも同じ方向によける」クセをとがめます。
@@ -553,9 +556,38 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
 ● Update()
   HP が最大の半分以下になったら怒る（isAngry_ ＝ true、speed_ ＝ 表の「怒りの速さ」）。
   MoveTo は speed_ を使って動くので、speed_ を変えるだけで速くなります。
-  左端（x=100）と右端（x=1084）の間を往復します。
+  動く先（targetX_, targetY_）に着いたら PickTarget で次を決めます（12/20 に往復から変えた）。
+● PickTarget()
+  動ける範囲は x=100〜1084、y=40〜200（左上の座標。下に来すぎて体当たりが理不尽にならないように）。
+  高さはいつもランダム。横は表の「動き方」（BossMove）で決める：
+    Random  … ランダム
+    Hotspot … LearnMap::GetHottestPos の列の上（自機がよくいる場所の真上に陣取る。今は LOCATOR だけ）
+  LearnMap は EnemyManager::SpawnBoss からコンストラクタに渡す（記録がなければランダム）。
+● GetZoneNum()（12/20）
+  狙撃（Cell）の番だけ、光らせるマスの数を返す（ふだん 2、怒り 3）。それ以外は 0。
+
+【予測ゾーン爆撃】ZoneManager（Game/ZoneManager.cpp）（12/20）
+  弾1発は「線」しかふさげないので、細かく動けばよけられてしまう。
+  そこで、よくいるマスを「面」でふさぐ攻撃を足した。
+  ① ボスが狙撃の構えをした瞬間に、GameScene::EnemyShoot が enemy->GetZoneNum() を見る
+  ② GameScene::AddZones → LearnMap::PickHotCells で、自機のまわり（kPickRadius）の
+     回数が多いマスを多い順に選ぶ（回数 kHotCellMin 未満は選ばない。1つもなければ今いるマス）
+  ③ 予告 kWarnFrame（50）：赤く点滅し、真ん中から四角が広がる（広がりきったら爆発）
+  ④ 爆発 kBlastFrame（12）：この間だけ当たる（kZoneDamage 15）。ダッシュ中はすり抜ける
+  ⑤ 見た目（12/20）：最初の2フレームはマスが真っ白 → 炎のアニメ（8コマ×3フレーム、2倍）→ 焦げ跡が1.5秒で薄れる
+     描く順番：DrawUnder（予告・焦げ跡）は自機や敵より下、DrawOver（白・炎）は一番上
+     絵は date/Effect/Explosion/ の explosion.png・scorch.png（tools/make_explosion.ps1 で作る）
+  ⑥ 画面の揺れ：ZoneManager::Update が「今爆発した数」を返し、1以上なら shakeFrame_ を入れる。
+     GameScene::NormalDraw は、ゲームの世界を一度 worldScreen_（MakeScreen で作った画面）に描いて、
+     ランダムにずらして DX_SCREEN_BACK に写す。UI（HP・弾数・照準）はそのあとに描くので揺れない。
+  当たり判定は「円と四角」：四角の中で円の中心に一番近い点を探して、その点までの距離で判定する。
+  見切りのスロー中は、敵の弾と同じく2フレームに1回だけ進む。
 ● GetAimPos()
-  attack_ が Cell なら LearnMap のくじ、Lead なら DodgeMap のくじ ＋ 80px 先。
+  attack_ が Cell なら LearnMap のくじ、Lead なら DodgeMap の一番多い向き ＋ CalcLeadDist 先。
+● GetExtraShots()（12/20）
+  Lead の番だけ、予告した弾のほかに「2番目に多い向きの先」と「今いる場所」にも撃つ（3発で逃げ道をふさぐ）。
+  向きは DodgeMap::PickTopDirs（多い順。「止まる」は入れない）。記録がなければ足さない。
+  GameScene::ShootFrom が、予告した弾を撃ったあとに呼ぶ。
   記録がないとき・Radial のときは自機の真ん中。
 ● GetAimStyle()
   Cell → AimStyle::Cell、Lead → AimStyle::Lead、Radial → None。
@@ -610,6 +642,10 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
  自機の連射・弾数・リロード | PlayerGun.cpp    | kPlayerShotInterval（8）/ kAmmoMax（12）/ kReloadFrame（90）
  照準の大きさ・開き方       | PlayerGun.cpp    | kCursorSpread（10）/ kCursorKick（4）/ kPadCursorDist（120）
  予告の見た目               | AimMarks.cpp     | kAimMarkRadius（14）など
+ ゾーン爆撃の数             | EnemyBoss.cpp    | kZoneNum（2）/ kAngryZoneNum（3）
+ ゾーン爆撃の時間・威力     | ZoneManager.cpp  | kWarnFrame（50）/ kBlastFrame（12）、GameScene.cpp の kZoneDamage（15）
+ 爆発の見た目               | ZoneManager.cpp  | kAnimInterval（3）/ kFlashFrame（2）/ kScorchFrame（90）
+ 画面の揺れ                 | GameScene.cpp    | kShakeFrame（10）/ kShakePower（6px）
  パッドの照準アシスト       | AimAssist.cpp    | kAssistAngle（±20°）/ kAssistDist（700）。オフは GameScene.cpp の kPadAimAssist
  敵が撃つ間隔               | GameScene.cpp    | kEnemyShotInterval（120 ＝ 2秒）
  敵の弾の速さ・ダメージ     | GameScene.cpp    | kEnemyShotSpeed（5）/ kEnemyShotDamage（10）
@@ -619,7 +655,7 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
  マスの大きさ               | LearnMap.h       | kCellSize（80）
  忘れる速さ                 | LearnMap.h       | kDecayRate（0.9986）/ kWaveEndRate（0.8）
  よけ方を忘れる速さ         | DodgeMap.h       | kDecayRate（0.9986）
- 回避学習型の先読みの距離   | EnemyDodge.cpp   | kLeadDist（80px）
+ 先読みの距離（回避型・ボス）| Enemy.cpp        | kLeadMin（60px）/ kLeadMax（180px）
  ボスの HP・速さ・攻撃の順番 | EnemyBoss.cpp   | kBossTable（ボスごとに1行。14章の表）
  ボスの全方向の弾の数       | EnemyBoss.cpp    | kBossTable の「全方向」「怒り」の列
  ボスの大きさ（当たり）     | EnemyBoss.cpp    | kSize（96）※ EnemyManager の kBossHalf も半分に合わせる
@@ -732,6 +768,8 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
       TitleScene.cpp の kShowLogo を true にすると戻る
   ・背景の星と惑星
       Background::Draw の中の /* と */ の2行を消すと戻る
+  ・右上のデバッグ表示（12/20）
+      GameScene.cpp の kDebugInfo を kIsDebugBuild に戻すと出る
 
 
 --------------------------------------------------------------
@@ -789,3 +827,26 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
         一番向きが近い敵の真ん中に角度を合わせる（角度の差は -π〜π に直してから比べる）
       Player::SetAngle（角度を変えて、絵の向きも UpdateDir で合わせる）
       GameScene::NormalUpdate の player_.Update のすぐ後で呼ぶ。スティックを離しているときは何もしない
+    ユーザーと穴あき（途中から Claude が反映）：狙撃型が自機のまわり 240px のマスだけでくじを引く
+      LearnMap::GetWeight（遠いマスは 0）、PickTargetPos(centerX, centerY, outX, outY)、kPickRadius
+    Claude が書いた（「ボスの動きのところはお願い」）：ボスが上のほうを動き回る
+      BossMove（Random / Hotspot）、kBossTable に「動き方」の列、EnemyBoss::PickTarget、SpawnBoss で LearnMap を渡す
+    右上のデバッグ表示を一旦オフ（kDebugInfo = false）
+    Claude が書いた（「いったんその爆破のやつ書いて」）：予測ゾーン爆撃
+      ZoneManager（新規）、LearnMap::PickHotCells / kHotCellMin、Enemy::GetZoneNum、EnemyBoss::GetZoneNum
+      GameScene の zones_・AddZones・CheckHit の D・描画
+    Claude が書いた（「A だね、それお願い」）：爆発の見た目
+      make_explosion.ps1（炎8コマ・焦げ跡）、ZoneManager の DrawUnder / DrawOver、白フラッシュ
+      画面の揺れ（worldScreen_ に描いてずらす、shakeFrame_）
+    Claude が書いた（「今回もそっちで変更よろしく」）：回避読みを難しく
+      Enemy::CalcLeadDist（先読みの距離を届くまでの時間から。AimInfo に shotSpeed_ / playerSpeed_）
+      DodgeMap::PickTopDirs、Enemy::GetExtraShots、EnemyBoss の回避読みを3発に、Player::GetSpeed
+    ユーザーの希望で：照準の下のリロードゲージを消した（リロード中に照準が灰色になるのは残した）
+    Claude が書いた（「A でいいよ、世界観にあった UI にしてくれれば」）：HP と弾数の UI（PlayerHud）
+      暗いパネル＋角を欠いた枠＋四すみのカギ（照準と同じ形）＋走査線、上に「STATUS」「INTEGRITY 100%」
+      HP は 1ブロック＝10（敵の弾1発）で10個。50% 以下で黄、30% 以下で赤く点滅
+      減った分は白く残って 24フレーム後に縮む。被弾するとパネルの枠が赤くなって少し揺れる
+      弾数は黄色の12個＋右に大きな数字「12」と小さく「/12」。3発以下で赤く点滅
+      リロード中は水色のゲージ＋点滅する「RELOAD」（数字の場所に出す）
+      色は RGB の数字で持って、描くときに GetColor（GetColor は DxLib の初期化の後でないと正しくないため）
+      std::max は Windows の max マクロとぶつかるので (std::max) と書く

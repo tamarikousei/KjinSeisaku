@@ -31,6 +31,8 @@ struct AimInfo
 		float playerY_;
 		const LearnMap& learnMap_;	// 居場所の記録
 		const DodgeMap& dodgeMap_;	// よけ方の記録
+		float shotSpeed_;		// 敵の弾の速さ（先読みの距離に使う）
+		float playerSpeed_;		// 自機の速さ
 };
 
 
@@ -69,6 +71,11 @@ public:
 	// ---- 撃ち方（子で上書き） ----
 	virtual int GetRadialNum() const { return 0; }	// 全方向の弾数（0 なら狙って1発）
 	virtual bool IsStationary() const { return false; }	// 動かない敵か
+	virtual int GetZoneNum() const { return 0; }	// 構えたときに光らせるマスの数（0 ならゾーン爆撃なし）
+
+	// 予告した弾のほかに撃つ弾の狙う場所（数を返す。最大 kExtraShotMax）
+	static constexpr int kExtraShotMax = 2;
+	virtual int GetExtraShots(const AimInfo& info, float outX[], float outY[]) const { return 0; }
 	virtual bool IsBoss() const { return false; }
 	virtual void OnShot() {}	// 撃った直後に呼ばれる（ボスの攻撃切り替え用）
 	virtual unsigned int GetShotColor() const { return color_; }	// 弾の色
@@ -120,6 +127,9 @@ protected:
 	float aimFromY_;
 
 	bool MoveTo(float targetX, float targetY);	// 目的地へ動く（着いたら true）
+
+	// よけた先をどれだけ先読みするか（弾が届くまでに自機が動ける距離。上限・下限あり）
+	float CalcLeadDist(const AimInfo& info) const;
 
 	virtual unsigned int GetBodyColor() const { return color_; }	// 体の色（ボスは怒りで赤）
 
