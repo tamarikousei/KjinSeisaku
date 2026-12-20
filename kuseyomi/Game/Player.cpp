@@ -255,6 +255,12 @@ void Player::Update(const Input& input)
 	}
 }
 
+void Player::SetAngle(float angle)
+{
+	angle_ = angle;
+	UpdateDir();	// 絵の向きも合わせる
+}
+
 void Player::UpdateDir()
 {
 	// ダッシュ中はダッシュの向き、それ以外は照準の向き

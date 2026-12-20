@@ -9,6 +9,7 @@
 #include "AnalysisScene.h"
 #include "../Game/Enemy.h"
 #include "../Game/AimMarks.h"
+#include "../Game/AimAssist.h"
 #include "../Game/Collision.h"
 #include "../Game.h"
 #include "../Random.h"
@@ -36,6 +37,8 @@ namespace
 	constexpr const wchar_t* kJustText = L"PREDICTION FAILED";
 	constexpr int kJustTextFrame = 45;		// 文字を出す時間
 	constexpr int kJustTextSize = 24;
+
+	constexpr bool kPadAimAssist = true;	// パッドの照準アシスト（false で今までどおり）
 
 	constexpr int kFadeInterval = 30;		// フェードの長さ
 	constexpr int kEndWaitFrame = 60;		// 決着からフェードまで
@@ -87,6 +90,19 @@ void GameScene::NormalUpdate(Input& input)
 	playFrame_++;
 	background_.Update();
 	player_.Update(input);
+
+	// パッドで右スティックを倒しているときだけ、向きの近くの敵に合わせる
+	if (kPadAimAssist && input.IsUsingPad() && input.GetRightStick().SqLength() > 0.0f)
+	{
+		float angle = player_.GetAngle();
+		float centerX = player_.GetX() + player_.GetSize() / 2.0f;
+		float centerY = player_.GetY() + player_.GetSize() / 2.0f;
+		if (AimAssist::Apply(centerX, centerY, angle, enemyManager_.GetEnemies()))
+		{
+			player_.SetAngle(angle);
+		}
+	}
+
 	if (!player_.IsDashing()) isJustDodgeUsed_ = false;	// ダッシュが終わったら見切りをリセット
 
 	// ---- 見切りのスロー：敵は2フレームに1回だけ動かす ----
@@ -332,6 +348,7 @@ void GameScene::NormalDraw()
 	gun_.Draw();
 	waveManager_.Draw(enemyManager_);
 	DrawDebugInfo();
+	gun_.DrawCursor(player_);	// 照準は一番上に描く
 
 	if (isGameOver_)
 	{
@@ -493,11 +510,17 @@ GameScene::GameScene(SceneController& ctrl) :
 	enemyManager_.SetLearnMap(&learnMap_);	// 設置型の出現位置用
 
 	waveManager_.Init(enemyManager_);
+
+	// Windows の矢印カーソルを隠す（代わりに PlayerGun::DrawCursor が照準のドット絵を描く）
+	SetMouseDispFlag(FALSE);
 }
 
 GameScene::~GameScene()
 {
 	player_.End();
+
+	// タイトルやリザルトに戻ったら、カーソルをまた出す
+	SetMouseDispFlag(TRUE);
 }
 
 void GameScene::Update(Input& input)

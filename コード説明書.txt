@@ -111,6 +111,7 @@ GameScene の中にも、さらに小さな状態があります。
 
   ① playFrame_++              … ゲームが始まってからのフレーム数
   ② player_.Update(input)     … 自機の移動・ダッシュ・照準
+       （パッドで右スティックを倒しているときは、AimAssist で向きの近くの敵に合わせる）
   ③ スローの判定              … 見切り中なら、このフレームは敵を動かすか決める
   ④ RecordPlayer()            … 【学習】自機の居場所とよけ方を記録する
   ⑤ gun_.Update(...)          … 自機が撃つ（弾数・リロード。中身は PlayerGun）
@@ -130,9 +131,10 @@ GameScene の中にも、さらに小さな状態があります。
   --------------+-----------------------+--------------------------------------------
   WaveManager   | Game/WaveManager.cpp  | ウェーブの表、区画とウェーブの流れ、ボスを出す、
                 |                       | 「WAVE 1/2」、ボスの HP バー・「WARNING」
-  PlayerGun     | Game/PlayerGun.cpp    | 連射・弾数・リロード、弾数の表示
+  PlayerGun     | Game/PlayerGun.cpp    | 連射・弾数・リロード、弾数の表示、照準（マウスカーソルの代わり）
   AimMarks      | Game/AimMarks.cpp     | 予告の見た目（光るマス・矢印・照準）
-  Collision     | Game/Collision.cpp    | 当たり判定（前から分けてあった）
+  AimAssist     | Game/AimAssist.cpp    | パッドの照準アシスト（スティックから ±20° の中で一番近い向きの敵に合わせる）
+  Collision    | Game/Collision.cpp    | 当たり判定（前から分けてあった）
 
   GameScene に残したもの：学習の記録（RecordPlayer）、敵に撃たせる（EnemyShoot / ShootFrom）、
   当たり判定の結果（見切り・ゲームオーバー）、描く順番、スローの見た目、デバッグ表示。
@@ -606,7 +608,9 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
  ウェーブの敵の数・割合     | WaveManager.cpp  | kWaveTable
  1ウェーブの時間            | WaveManager.cpp  | kWaveTimeFrame（1800 ＝ 30秒）
  自機の連射・弾数・リロード | PlayerGun.cpp    | kPlayerShotInterval（8）/ kAmmoMax（12）/ kReloadFrame（90）
+ 照準の大きさ・開き方       | PlayerGun.cpp    | kCursorSpread（10）/ kCursorKick（4）/ kPadCursorDist（120）
  予告の見た目               | AimMarks.cpp     | kAimMarkRadius（14）など
+ パッドの照準アシスト       | AimAssist.cpp    | kAssistAngle（±20°）/ kAssistDist（700）。オフは GameScene.cpp の kPadAimAssist
  敵が撃つ間隔               | GameScene.cpp    | kEnemyShotInterval（120 ＝ 2秒）
  敵の弾の速さ・ダメージ     | GameScene.cpp    | kEnemyShotSpeed（5）/ kEnemyShotDamage（10）
  敵の弾の最大数             | GameScene.cpp    | kEnemyShotMax（60）
@@ -772,3 +776,16 @@ ShotManager は、最初に弾を決まった数だけ作っておきます。
     Claude が書いた（「GameScene の分割は頼みたい」）：
       GameScene を WaveManager（ウェーブの流れ・ボスの表示）、PlayerGun（銃）、AimMarks（予告の見た目）に分けた
       動きは変えていない。デバッグ表示の WAVE の行だけ「区画-ウェーブ」の形にした
+  12/15
+    Claude が書いた（「これ全部そっちでやって」）：照準のドット絵（マウスカーソルの代わり）
+      GameScene のコンストラクタで SetMouseDispFlag(FALSE)、デストラクタで TRUE（ゲーム中だけ隠す）
+      PlayerGun::DrawCursor：四すみのカギ（1枚を 90度ずつ回して4回描く）＋真ん中の点、2倍で描く
+      撃つと枠が開く（kickFrame_）、リロード中は灰色＋照準の下に黄色いゲージ
+      パッドのときは、自機から向きの先 kPadCursorDist（120px）に出す
+      絵は date/UI/Cursor/ の cursor_corner.png・cursor_dot.png（tools/make_cursor.ps1 で作る）
+  12/20
+    Claude が書いた（「B で行こう、いったん全部よろしく」）：パッドの照準アシスト（吸い付き）
+      AimAssist::Apply：右スティックの向きから ±20°・700px 以内の、やられていない敵のうち
+        一番向きが近い敵の真ん中に角度を合わせる（角度の差は -π〜π に直してから比べる）
+      Player::SetAngle（角度を変えて、絵の向きも UpdateDir で合わせる）
+      GameScene::NormalUpdate の player_.Update のすぐ後で呼ぶ。スティックを離しているときは何もしない
