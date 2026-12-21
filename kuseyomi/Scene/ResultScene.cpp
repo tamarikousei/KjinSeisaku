@@ -15,6 +15,9 @@
 
 namespace
 {
+	constexpr bool kUseEffect = false;		// 演出（false：最初から全部出す。ベータで true に）
+	constexpr bool kShowDetail = false;		// 成績・ランク（false：見出しだけ真ん中に出す。ベータで true に）
+
 	// ---- 演出の時間割（出てからのフレーム数） ----
 	constexpr int kDarkFrame = 20;			// 後ろのゲームを暗くする
 	constexpr float kDarkRate = 0.8f;		// 一番暗いとき
@@ -183,11 +186,14 @@ void ResultScene::Draw()
 	DrawFadeCover(kDarkRate * dark);
 
 	// 成績の列の後ろに、上から下まで暗い帯（後ろの敵や弾が文字と重ならないように）
-	SetDrawBlendMode(DX_BLENDMODE_ALPHA, static_cast<int>(kBandAlpha * dark));
-	DrawBox(kLeftX - kBandPad, 0, kValueRightX + kBandPad, Game::kScreenHeight, GetColor(0, 0, 0), true);
-	SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-	DrawBox(kValueRightX + kBandPad, 0, kValueRightX + kBandPad + 2, Game::kScreenHeight,
-		Mid(), true);	// 帯の右のふち
+	if (kShowDetail)
+	{
+		SetDrawBlendMode(DX_BLENDMODE_ALPHA, static_cast<int>(kBandAlpha * dark));
+		DrawBox(kLeftX - kBandPad, 0, kValueRightX + kBandPad, Game::kScreenHeight, GetColor(0, 0, 0), true);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+		DrawBox(kValueRightX + kBandPad, 0, kValueRightX + kBandPad + 2, Game::kScreenHeight,
+			Mid(), true);	// 帯の右のふち
+	}
 
 	// スタンプのあとは、結果の文字ごと揺らす
 	int ox = 0;
@@ -201,8 +207,11 @@ void ResultScene::Draw()
 	}
 
 	DrawTitle(ox, oy);
-	DrawStats(ox, oy);
-	DrawRank(ox, oy);
+	if (kShowDetail)
+	{
+		DrawStats(ox, oy);
+		DrawRank(ox, oy);
+	}
 
 	// スタンプの瞬間に画面を白く光らせる
 	if (shakeElapsed >= 0 && shakeElapsed < kFlashFrame)
@@ -239,6 +248,12 @@ void ResultScene::DrawTitle(int ox, int oy) const
 	unsigned int color = result_.isClear ? Clear() : Lost();
 	int x = kLeftX + ox;
 	int y = kTitleY + oy;
+	if (!kShowDetail)	// 見出しだけのときは画面の真ん中
+	{
+		int titleW = GetDrawStringWidthToHandle(title, static_cast<int>(wcslen(title)), titleFontHandle_);
+		x = (Game::kScreenWidth - titleW) / 2 + ox;
+		y = (Game::kScreenHeight - kTitleSize) / 2 + oy;
+	}
 
 	// グリッチ中：赤と水色にずらして重ねる（画面が乱れたように）
 	if (glitchX_ != 0)
@@ -249,6 +264,7 @@ void ResultScene::DrawTitle(int ox, int oy) const
 		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 	}
 	DrawStringToHandle(x, y, title, color, titleFontHandle_);
+	if (!kShowDetail) return;
 
 	// 下に小さく日本語と、区切りの線（自機が何者かは決まっていないので、テーマの「読み」で書く）
 	const wchar_t* sub = result_.isClear ? L"すべての読みを、上回った" : L"癖を、読み切られた";
@@ -357,7 +373,7 @@ void ResultScene::DrawRank(int ox, int oy) const
 ResultScene::ResultScene(SceneController& ctrl, const ResultData& result) :
 	Scene(ctrl),
 	result_(result),
-	frame_(0),
+	frame_(kUseEffect ? 0 : kAllShownFrame),
 	fadeFrame_(-1),
 	isToTitle_(false),
 	isPad_(false),
